@@ -1,9 +1,13 @@
 const express = require("express");
 const router = express.Router();
-const admin = require("firebase-admin");
 const crypto = require("crypto");
 const { db, FieldValue } = require("../db/firestore");
 const authMiddleware = require("../middleware/auth");
+const shopId = process.env.YOOKASSA_SHOP_ID;
+const secretKey = process.env.YOOKASSA_SECRET_KEY;
+const authHeader =
+  "Basic " + Buffer.from(`${shopId}:${secretKey}`).toString("base64");
+const { Timestamp } = require("firebase-admin/firestore");
 
 router.use(authMiddleware);
 
@@ -110,7 +114,6 @@ router.post("/", async (req, res) => {
         createdAt: FieldValue.serverTimestamp(),
         items,
       };
-      // 3. Записываем заказ
       transaction.set(orderRef, newOrder);
 
       cartSnapshot.docs.forEach((doc) => {
@@ -124,7 +127,6 @@ router.post("/", async (req, res) => {
   } catch (err) {
     console.error("[orders] Ошибка создания заказа:", err);
 
-    // Обработка ошибок транзакции
     if (err.message === "CART_EMPTY") {
       return res
         .status(400)

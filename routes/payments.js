@@ -1,6 +1,5 @@
 const express = require("express");
 const router = express.Router();
-const admin = require("firebase-admin");
 const { db, FieldValue } = require("../db/firestore");
 const authMiddleware = require("../middleware/auth");
 
@@ -76,7 +75,7 @@ router.post("/create", authMiddleware, async (req, res) => {
         confirmation: {
           type: "redirect",
           return_url:
-            NODE_ENV === "production"
+            process.env.NODE_ENV === "production"
               ? `http://bulka.localhost.ru/${orderId}`
               : `http://project-test.ru:5173/orders/${orderId}`,
         },
