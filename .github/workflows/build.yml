@@ -34,6 +34,7 @@ jobs:
           echo "GOOGLE_CLIENT_SECRET=${{ secrets.GOOGLE_CLIENT_SECRET }}" >> .env
           echo "VITE_GOOGLE_CLIENT_ID=${{ secrets.VITE_GOOGLE_CLIENT_ID }}" >> .env
           echo "VITE_YMAPS_APIKEY=${{ secrets.VITE_YMAPS_APIKEY }}" >> .env
+          echo "FIREBASE_SECRET=${{ secrets.FIREBASE_SECRET }}" >> .env
 
       - name: Install backend dependencies
         run: npm ci
