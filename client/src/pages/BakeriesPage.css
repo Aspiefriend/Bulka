@@ -1,4 +1,13 @@
-.bakeries-page {
+@reference "../index.css";
+.bakery-card {
+  @apply flex flex-col bg-surface border border-border rounded-3xl overflow-hidden cursor-pointer transition-all hover:-translate-y-1 hover:shadow-md;
+}
+
+.bakery-card--active {
+  @apply border-primary ring-2 ring-primary-light;
+}
+
+/* .bakeries-page {
   display: flex;
   flex-direction: column;
   gap: 40px;
@@ -102,4 +111,4 @@
 
 .bakery-card__select:hover {
   background: var(--color-primary-dark);
-}
+} */

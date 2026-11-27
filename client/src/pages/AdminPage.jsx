@@ -119,21 +119,27 @@ const IconInput = (props) => {
   };
 
   return (
-    <div className="icon-input-wrapper">
-      <TextInput
-        {...props}
-        fullWidth
-        validate={validateIcon}
-        helperText={
-          iconName && !isValid
-            ? 'Такой иконки нет в Lucide (проверьте название lucide.dev)'
-            : 'Например: bread, coffee, cake'
-        }
-      />
+    <div className="flex items-start gap-4 w-full mb-4">
+      <div className="flex-1">
+        <TextInput
+          {...props}
+          fullWidth
+          validate={validateIcon}
+          helperText={
+            iconName && !isValid
+              ? 'Такой иконки нет в Lucide (проверьте название lucide.dev)'
+              : 'Например: bread, coffee, cake'
+          }
+        />
+      </div>
 
       {iconName && (
         <div
-          className={`icon-preview ${isValid ? 'icon-preview--valid' : 'icon-preview--invalid'}`}
+          className={`flex items-center justify-center w-14 h-14 mt-1 rounded-lg border-2 shrink-0 transition-all ${
+            isValid
+              ? 'border-primary bg-primary-light text-primary'
+              : 'border-[#c0392b] bg-[#fdecea] text-[#c0392b]'
+          }`}
         >
           <IconComponent size={28} />
         </div>
@@ -318,6 +324,8 @@ function AdminPage() {
   }
 
   return (
+    <>
+    <meta name="robots" content="noindex" />
     <div className="admin-page">
       <Admin dataProvider={dataProvider} basename="/admin">
         <Resource name="admin/orders" list={OrderList} edit={OrderEdit} />
@@ -342,6 +350,7 @@ function AdminPage() {
         <Resource name="admin/users" list={UserList} edit={UserEdit} />
       </Admin>
     </div>
+    </>
   );
 }
 

@@ -1,4 +1,6 @@
-.login {
+@reference "../index.css";
+
+/* .login {
   max-width: 420px;
   margin: 60px auto;
   padding: 40px;
@@ -166,4 +168,4 @@
   text-align: center;
   padding: 60px 0;
   color: var(--color-text-muted);
-}
+} */

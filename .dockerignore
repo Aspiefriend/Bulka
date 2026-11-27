@@ -17,3 +17,5 @@ Dockerfile
 .idea
 .cache
 .vite
+
+.lh-profile

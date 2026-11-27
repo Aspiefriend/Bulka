@@ -1,4 +1,5 @@
-.cart-error-banner {
+@reference "../index.css";
+/* .cart-error-banner {
   position: fixed;
   top: 20px;
   left: 50%;
@@ -42,4 +43,4 @@
 .cart-error-banner__close:hover {
   background: var(--color-bg);
   color: var(--color-text);
-}
+} */

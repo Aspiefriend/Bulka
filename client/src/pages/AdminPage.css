@@ -1,4 +1,18 @@
+@reference "../index.css";
+
 .admin-page {
+  @apply min-h-[80vh];
+}
+
+.admin-page .RaLayout-content {
+  @apply p-6;
+}
+
+.admin__loading {
+  @apply text-center mt-10;
+}
+
+/* .admin-page {
   min-height: 80vh;
 }
 
@@ -40,4 +54,4 @@
   border-color: #c0392b;
   background-color: #fdecea;
   color: #c0392b;
-}
+} */

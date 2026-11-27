@@ -1,4 +1,27 @@
-.orders {
+@reference "../index.css";
+/* .status-badge {
+  @apply px-2.5 py-1 rounded-md text-xs font-semibold uppercase tracking-wider;
+}
+
+.status-badge--new,
+.status-badge--accepted {
+  @apply bg-primary-light text-primary;
+}
+
+.status-badge--cooking,
+.status-badge--delivering {
+  @apply bg-[#fef3c7] text-[#92400e];
+}
+
+.status-badge--done {
+  @apply bg-[#dcfce7] text-[#166534];
+}
+
+.status-badge--cancelled {
+  @apply bg-gray-100 text-gray-500;
+} */
+
+/* .orders {
   max-width: 720px;
   margin: 0 auto;
 }
@@ -142,4 +165,4 @@
   font-size: 16px;
   font-weight: 700;
   color: var(--color-primary);
-}
+} */

@@ -1,130 +1,99 @@
 const express = require("express");
-const db = require("../db/db");
-const authMiddleware = require("../middleware/auth");
-
 const router = express.Router();
+const admin = require("firebase-admin");
+const { db, FieldValue } = require("../db/firestore");
+const authMiddleware = require("../middleware/auth");
 
 router.use(authMiddleware);
 
-router.get("/", (req, res) => {
+const getFavRef = (uid) =>
+  db.collection("users").doc(uid).collection("favorites");
+router.post("/merge", async (req, res) => {
   try {
-    const id_user = req.user.id_user;
+    const uid = req.user.uid;
+    const { items } = req.body;
 
-    const favorites = db
-      .prepare(
-        `
-      SELECT p.id_product, p.name, p.description, p.price, p.icon, 
-             c.name AS category_name, c.icon AS category_icon
-      FROM favorites f
-      JOIN products p ON p.id_product = f.id_product
-      LEFT JOIN categories c ON p.id_category = c.id_category
-      WHERE f.id_user = ?
-    `,
-      )
-      .all(id_user);
-
-    res.json({ data: favorites });
-  } catch (err) {
-    console.error("[favorites] GET /", err);
-    res
-      .status(500)
-      .json({ error: { message: "Internal server error", code: "INTERNAL" } });
-  }
-});
-
-router.post("/merge", (req, res) => {
-  try {
-    const id_user = req.user.id_user;
-    const { productIds } = req.body;
-
-    if (!Array.isArray(productIds) || productIds.length === 0) {
-      return res.json({ data: [], warning: null });
+    if (!Array.isArray(items) || items.length === 0) {
+      return res.json({ data: [] });
     }
 
-    // Вставляем только те ID, которые реально существуют в таблице products
-    const mergeItem = db.prepare(`
-      INSERT INTO favorites (id_user, id_product)
-      SELECT ?, id_product FROM products WHERE id_product = ?
-      ON CONFLICT (id_user, id_product) DO NOTHING
-    `);
+    const favRef = getFavRef(uid);
 
-    const mergeFavorites = db.transaction((ids) => {
-      for (const id of ids) {
-        mergeItem.run(id_user, id);
+    for (const item of items) {
+      const productId = String(item.productId);
+      const productDoc = await db.collection("products").doc(productId).get();
+      if (!productDoc.exists) continue;
+
+      const product = productDoc.data();
+      const itemRef = favRef.doc(productId);
+      const itemDoc = await itemRef.get();
+
+      if (itemDoc.exists) {
+        const newQty = itemDoc.data().quantity + item.quantity;
+        await itemRef.update({ quantity: newQty });
+      } else {
+        await itemRef.set({
+          productId,
+          name: product.name,
+          price: product.price,
+          icon: product.icon,
+          quantity: item.quantity,
+          createdAt: FieldValue.serverTimestamp(),
+        });
       }
-    });
-
-    mergeFavorites(productIds);
-
-    const getFavorites = db.prepare(`
-      SELECT p.id_product, p.name, p.description, p.price, p.icon, 
-             c.name AS category_name, c.icon AS category_icon
-      FROM favorites f
-      JOIN products p ON p.id_product = f.id_product
-      LEFT JOIN categories c ON p.id_category = c.id_category
-      WHERE f.id_user = ?
-    `);
-
-    const updatedFavorites = getFavorites.all(id_user);
-
-    const mergedIds = updatedFavorites.map((p) => p.id_product);
-    const missingItems = productIds.filter((id) => !mergedIds.includes(id));
-
-    let warning = null;
-    if (missingItems.length > 0) {
-      warning = "Некоторые товары из избранного больше недоступны.";
     }
 
-    res.json({ data: updatedFavorites, warning });
+    res.json({ data: { message: "Корзина успешно объединена" } });
   } catch (err) {
     console.error("[favorites] POST /merge", err);
     res
       .status(500)
-      .json({ error: { message: "Internal server error", code: "INTERNAL" } });
+      .json({ error: { message: "Внутренняя ошибка", code: "INTERNAL" } });
   }
 });
-
-router.post("/:productId", (req, res) => {
+router.post("/:productId", async (req, res) => {
   try {
-    const id_user = req.user.id_user;
-    const { productId } = req.params;
+    const uid = req.user.uid;
+    const productId = String(req.params.productId);
 
-    const product = db
-      .prepare("SELECT id_product FROM products WHERE id_product = ?")
-      .get(productId);
-    if (!product) {
+    const productDoc = await db.collection("products").doc(productId).get();
+    if (!productDoc.exists) {
       return res
         .status(404)
-        .json({ error: { message: "Product not found", code: "NOT_FOUND" } });
+        .json({ error: { message: "Товар не найден", code: "NOT_FOUND" } });
     }
-    db.prepare(
-      "INSERT OR IGNORE INTO favorites (id_user, id_product) VALUES (?, ?)",
-    ).run(id_user, productId);
+    const product = productDoc.data();
 
-    res.status(201).json({ data: { message: "Added to favorites" } });
+    const itemRef = getFavRef(uid).doc(productId);
+
+    await itemRef.set({
+      productId,
+      name: product.name,
+      price: product.price,
+      icon: product.icon,
+      addedAt: FieldValue.serverTimestamp(),
+    });
+
+    res.status(201).json({ data: { message: "Добавлено в избранное" } });
   } catch (err) {
-    console.error("[favorites] POST /", err);
+    console.error("[favorites] POST /:productId", err);
     res
       .status(500)
-      .json({ error: { message: "Internal server error", code: "INTERNAL" } });
+      .json({ error: { message: "Внутренняя ошибка", code: "INTERNAL" } });
   }
 });
 
-router.delete("/:productId", (req, res) => {
+router.delete("/:productId", async (req, res) => {
   try {
-    const id_user = req.user.id_user;
-    const { productId } = req.params;
+    const uid = req.user.uid;
+    const productId = String(req.params.productId);
 
-    db.prepare(
-      "DELETE FROM favorites WHERE id_user = ? AND id_product = ?",
-    ).run(id_user, productId);
-
-    res.json({ data: { message: "Removed from favorites" } });
+    await getFavRef(uid).doc(productId).delete();
+    res.json({ data: { message: "Удалено из избранного" } });
   } catch (err) {
-    console.error("[favorites] DELETE /", err);
     res
       .status(500)
-      .json({ error: { message: "Internal server error", code: "INTERNAL" } });
+      .json({ error: { message: "Внутренняя ошибка", code: "INTERNAL" } });
   }
 });
 

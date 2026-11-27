@@ -1,15 +1,19 @@
 import { createContext, useContext, useState, useEffect } from 'react';
 import { api } from '../api/client';
 import { useAuth } from './AuthContext';
+import { collection, query, orderBy, onSnapshot } from 'firebase/firestore';
+import { db } from '../firebaseConfig';
 
 const FavoritesContext = createContext(null);
 
 export function FavoritesProvider({ children }) {
   const { user } = useAuth();
+
   const [favorites, setFavorites] = useState(() => {
     const saved = JSON.parse(localStorage.getItem('guest_favorites') || '[]');
     return saved;
   });
+
   const [loading, setLoading] = useState(!!user);
   const [error, setError] = useState(null);
   const [pendingIds, setPendingIds] = useState(new Set());
@@ -28,29 +32,38 @@ export function FavoritesProvider({ children }) {
     setLoading(true);
 
     if (localFavs.length > 0) {
-      const ids = localFavs.map((p) => p.id_product);
+      const ids = localFavs.map((p) => p.productId);
       api
         .post('/favorites/merge', { productIds: ids })
-        .then((res) => {
+        .then(() => {
           localStorage.removeItem('guest_favorites');
-          setFavorites(res.data);
-          if (res.warning) {
-            setError(res.warning);
-          }
         })
         .catch((err) =>
-          setError(
-            `Не удалось синхронизировать избранное. Ошибка сервера: ${err.message}`
-          )
-        )
-        .finally(() => setLoading(false));
-    } else {
-      api
-        .get('/favorites')
-        .then((res) => setFavorites(res.data))
-        .catch((err) => setError(err.message))
-        .finally(() => setLoading(false));
+          setError(`Не удалось синхронизировать избранное: ${err.message}`)
+        );
     }
+
+    const favRef = collection(db, 'users', user.uid, 'favorites');
+    const favQuery = query(favRef, orderBy('addedAt', 'desc'));
+
+    const unsubscribe = onSnapshot(
+      favQuery,
+      (snapshot) => {
+        const items = snapshot.docs.map((doc) => ({
+          id: doc.id,
+          ...doc.data(),
+        }));
+        setFavorites(items);
+        setLoading(false);
+      },
+      (err) => {
+        console.error(err);
+        setError('Ошибка загрузки избранного');
+        setLoading(false);
+      }
+    );
+
+    return () => unsubscribe();
   }, [user]);
 
   function startPending(id) {
@@ -66,20 +79,20 @@ export function FavoritesProvider({ children }) {
   }
 
   function isFavorite(id_product) {
-    return favorites.some((item) => item.id_product === id_product);
+    return favorites.some((item) => item.productId === id_product);
   }
 
   async function toggleFavorite(product) {
-    const id = product.id_product;
+    const id = product.productId;
     const alreadyInFavorites = isFavorite(id);
     startPending(id);
 
     if (!user) {
       let newFavs;
       if (alreadyInFavorites) {
-        newFavs = favorites.filter((item) => item.id_product !== id);
+        newFavs = favorites.filter((item) => item.productId !== id);
       } else {
-        newFavs = [...favorites, product];
+        newFavs = [...favorites, { productId: id, ...product }];
       }
       setFavorites(newFavs);
       localStorage.setItem('guest_favorites', JSON.stringify(newFavs));
@@ -91,10 +104,8 @@ export function FavoritesProvider({ children }) {
     try {
       if (alreadyInFavorites) {
         await api.delete(`/favorites/${id}`);
-        setFavorites((prev) => prev.filter((item) => item.id_product !== id));
       } else {
         await api.post(`/favorites/${id}`);
-        setFavorites((prev) => [...prev, product]);
       }
     } catch (err) {
       setError(err.message);

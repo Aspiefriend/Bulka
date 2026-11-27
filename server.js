@@ -6,7 +6,6 @@ const cors = require("cors");
 const app = express();
 const PORT = process.env.PORT || 3000;
 const isProd = process.env.NODE_ENV === "production";
-
 if (!isProd) {
   app.use(
     cors({
@@ -23,36 +22,31 @@ app.use("/api", (req, res, next) => {
   next();
 });
 
-const authRoutes = require("./routes/auth");
-const categoriesRoutes = require("./routes/categories");
-const productsRoutes = require("./routes/products");
+// const categoriesRoutes = require("./routes/categories");
+// const productsRoutes = require("./routes/products");
 const cartRoutes = require("./routes/cart");
 const orderRoutes = require("./routes/orders");
 const paymentsRoutes = require("./routes/payments");
-const bakeriesRoutes = require("./routes/bakeries");
+// const bakeriesRoutes = require("./routes/bakeries");
 const reviewsRoutes = require("./routes/reviews");
 const favoritesRoutes = require("./routes/favorites");
-const adminRoutes = require("./routes/admin");
-app.use("/api/auth", authRoutes);
-app.use("/api/categories", categoriesRoutes);
-app.use("/api/products", productsRoutes);
+// const adminRoutes = require("./routes/admin");
+// app.use("/api/categories", categoriesRoutes);
+// app.use("/api/products", productsRoutes);
 app.use("/api/cart", cartRoutes);
-app.use("/api/bakeries", bakeriesRoutes);
+// app.use("/api/bakeries", bakeriesRoutes);
 app.use("/api/orders", orderRoutes);
 app.use("/api/payments", paymentsRoutes);
 app.use("/api/reviews", reviewsRoutes);
 app.use("/api/favorites", favoritesRoutes);
-app.use("/api/admin", adminRoutes);
+// app.use("/api/admin", adminRoutes);
 
 if (!isProd) {
   app.get("/", (req, res) => {
     res.json({
       name: "Bulka API",
       version: "1.0.0",
-      endpoints: [
-        "POST /api/auth/register",
-        // ...
-      ],
+      endpoints: ["POST /api/auth/register"],
     });
   });
 }
@@ -88,4 +82,3 @@ app.use((err, req, res, _next) => {
 app.listen(PORT, () => {
   console.log(`[server] listening on http://localhost:${PORT}`);
 });
-require("./cron");

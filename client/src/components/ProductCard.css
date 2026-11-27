@@ -1,4 +1,6 @@
-.product-card {
+@reference "../index.css";
+
+/* .product-card {
   display: flex;
   flex-direction: column;
   background: var(--color-surface);
@@ -189,4 +191,4 @@
   font-size: 14px;
   font-weight: 600;
   line-height: 1;
-}
+} */

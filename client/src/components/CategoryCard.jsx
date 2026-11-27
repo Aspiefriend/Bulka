@@ -1,16 +1,23 @@
 import { Link } from 'react-router-dom';
-import * as icons from 'lucide-react';
+import {Croissant,Wheat,PieChart, Cake,Coffee,Package}  from 'lucide-react';
 import './CategoryCard.css';
 
 function getIcon(name) {
   if (!name) {
-    return icons.Package;
+    return Package
   }
 
   const pascal = name
     .split('-')
     .map((word) => word[0].toUpperCase() + word.slice(1))
     .join('');
+  const icons = {
+    Croissant,
+    Wheat,
+    PieChart, 
+    Cake,
+    Coffee,
+  }
 
   return icons[pascal] || icons.Package;
 }
@@ -20,13 +27,20 @@ function CategoryCard({ category, isActive = false }) {
 
   return (
     <Link
-      to={`/catalog?category=${category.id_category}`}
-      className={`category-card ${isActive ? 'category-card--active' : ''}`}
+      to={`/catalog?category=${category.categoryId}`}
+      className={`flex flex-col items-center justify-center gap-3 p-6 bg-surface border rounded-lg text-center transition-all min-h-30 hover:border-primary hover:-translate-y-0.5 hover:shadow-md ${
+        isActive ? 'border-primary bg-primary-light' : 'border-border'
+      }`}
     >
-      <div className="category-card__icon">
+      <div
+        className={`w-14 h-14 rounded-full flex items-center justify-center transition-colors ${
+          isActive ? 'bg-primary text-white' : 'bg-primary-light text-primary'
+        }`}
+      >
         <Icon size={28} strokeWidth={1.5} />
       </div>
-      <h3 className="category-card__name">{category.name}</h3>
+
+      <h3 className="text-sm font-medium text-text m-0">{category.name}</h3>
     </Link>
   );
 }

@@ -1,11 +1,21 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import {
+  collection,
+  query,
+  orderBy,
+  limit,
+  startAfter,
+  getDocs,
+  where,
+} from 'firebase/firestore';
+import { db } from '../firebaseConfig';
 import './OrdersPage.css';
 import CountdownTimer from '../components/CountdownTimer';
 
 const ACTIVE_STATUSES = ['new', 'accepted', 'cooking', 'delivering'];
+const HISTORY_STATUSES = ['done', 'cancelled'];
 
 const STATUS_LABELS = {
   new: 'Новый',
@@ -16,8 +26,13 @@ const STATUS_LABELS = {
   cancelled: 'Отменён',
 };
 
-function formatDate(isoString) {
-  const date = new Date(isoString);
+function formatDate(dateValue) {
+  if (!dateValue) return '';
+  let date =
+    typeof dateValue.toDate === 'function'
+      ? dateValue.toDate()
+      : new Date(dateValue);
+
   const months = [
     'января',
     'февраля',
@@ -32,11 +47,12 @@ function formatDate(isoString) {
     'ноября',
     'декабря',
   ];
+  const year = date.getFullYear();
   const day = date.getDate();
   const month = months[date.getMonth()];
   const hours = String(date.getHours()).padStart(2, '0');
   const minutes = String(date.getMinutes()).padStart(2, '0');
-  return `${day} ${month}, ${hours}:${minutes}`;
+  return `${day} ${month} ${year}, ${hours}:${minutes}`;
 }
 
 function OrdersPage() {
@@ -48,130 +64,172 @@ function OrdersPage() {
   const [error, setError] = useState(null);
   const [tab, setTab] = useState('active');
 
-  useEffect(() => {
-    if (!user) return;
+  const [lastVisible, setLastVisible] = useState(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
 
-    setLoading(true);
-    api
-      .get('/orders')
-      .then((res) => setOrders(res.data))
-      .catch((err) => setError(err.message))
-      .finally(() => setLoading(false));
-  }, [user]);
+  const fetchOrders = async (isFirstLoad = false) => {
+    if (!user) return;
+    if (loadingMore) return;
+
+    if (isFirstLoad) {
+      setLoading(true);
+      setOrders([]);
+    } else {
+      setLoadingMore(true);
+    }
+    setError(null);
+
+    try {
+      const statusesToFetch =
+        tab === 'active' ? ACTIVE_STATUSES : HISTORY_STATUSES;
+
+      const constraints = [
+        where('userId', '==', user.uid),
+        where('status', 'in', statusesToFetch),
+        orderBy('createdAt', 'desc'),
+        limit(10),
+      ];
+
+      if (!isFirstLoad && lastVisible) {
+        constraints.push(startAfter(lastVisible));
+      }
+
+      const q = query(collection(db, 'orders'), ...constraints);
+      const snapshot = await getDocs(q);
+
+      const newOrders = snapshot.docs.map((doc) => ({
+        id: doc.id,
+        ...doc.data(),
+      }));
+
+      if (isFirstLoad) {
+        setOrders(newOrders);
+      } else {
+        setOrders((prev) => [...prev, ...newOrders]);
+      }
+
+      setLastVisible(snapshot.docs[snapshot.docs.length - 1]);
+      setHasMore(snapshot.docs.length === 10);
+    } catch (err) {
+      console.error('Ошибка загрузки заказов:', err);
+      setError(err.message || 'Не удалось загрузить заказы');
+    } finally {
+      setLoading(false);
+      setLoadingMore(false);
+    }
+  };
+
+  useEffect(() => {
+    setLastVisible(null);
+    setHasMore(false);
+    fetchOrders(true);
+  }, [user, tab]);
 
   if (!user) {
     return (
       <>
-        <title>Мои закзаы — Булка</title>
+        <title>Мои заказы — Булка</title>
         <meta name="robots" content="noindex" />
-        <div className="orders">
-          <h1 className="orders__title">Мои заказы</h1>
-          <p className="orders__message">
-            Войдите, чтобы увидеть заказы. <Link to="/login">Войти</Link>
+        <div className="max-w-3xl mx-auto px-4 py-8">
+          <h1 className="text-3xl font-bold tracking-tight mb-6">Мои заказы</h1>
+          <p className="text-center text-text-muted py-10">
+            Войдите, чтобы увидеть заказы.{' '}
+            <Link
+              to="/login"
+              className="text-primary font-medium hover:underline"
+            >
+              Войти
+            </Link>
           </p>
         </div>
       </>
     );
   }
 
-  if (loading) {
-    return (
-      <>
-        <title>Загрузка... — Булка</title>
-        <meta name="robots" content="noindex" />
-        <div className="orders">
-          <h1 className="orders__title">Мои заказы</h1>
-          <p className="orders__message">Загрузка...</p>
-        </div>
-      </>
-    );
-  }
-
-  if (error) {
-    return (
-      <>
-        <title>Ошибка — Булка</title>
-        <meta name="robots" content="noindex" />
-        <div className="orders">
-          <h1 className="orders__title">Мои заказы</h1>
-          <p className="orders__message">Ошибка: {error}</p>
-        </div>
-      </>
-    );
-  }
-
-  const activeOrders = orders.filter((o) => ACTIVE_STATUSES.includes(o.status));
-  const historyOrders = orders.filter(
-    (o) => !ACTIVE_STATUSES.includes(o.status)
-  );
-  const currentList = tab === 'active' ? activeOrders : historyOrders;
-
   return (
     <>
-      <title>Мои закзаы — Булка</title>
+      <title>Мои заказы — Булка</title>
       <meta name="robots" content="noindex" />
-      <div className="orders">
-        <h1 className="orders__title">Мои заказы</h1>
+      <div className="max-w-3xl mx-auto px-4 py-8">
+        <h1 className="text-3xl font-bold tracking-tight mb-6">Мои заказы</h1>
 
-        <div className="orders__tabs">
+        <div className="flex gap-2 border-b border-border mb-6">
           <button
             type="button"
-            className={`orders__tab ${tab === 'active' ? 'orders__tab--active' : ''}`}
+            className={`px-4 py-3 text-[15px] font-medium border-b-2 -mb-px transition-colors ${tab === 'active' ? 'text-primary border-primary' : 'text-text-muted border-transparent hover:text-text'}`}
             onClick={() => setTab('active')}
           >
-            Активные ({activeOrders.length})
+            Активные
           </button>
           <button
             type="button"
-            className={`orders__tab ${tab === 'history' ? 'orders__tab--active' : ''}`}
+            className={`px-4 py-3 text-[15px] font-medium border-b-2 -mb-px transition-colors ${tab === 'history' ? 'text-primary border-primary' : 'text-text-muted border-transparent hover:text-text'}`}
             onClick={() => setTab('history')}
           >
-            История ({historyOrders.length})
+            История
           </button>
         </div>
 
-        {currentList.length === 0 ? (
-          <p className="orders__empty">
+        {loading ? (
+          <p className="text-center text-text-muted py-10">Загрузка...</p>
+        ) : error ? (
+          <div className="text-center py-10">
+            <p className="text-[#c0392b] mb-4">{error}</p>
+          </div>
+        ) : orders.length === 0 ? (
+          <p className="text-center text-text-muted py-10 text-[15px]">
             {tab === 'active'
               ? 'Активных заказов нет'
               : 'История заказов пуста'}
           </p>
         ) : (
-          <ul className="orders__list">
-            {currentList.map((order) => (
+          <ul className="flex flex-col gap-3">
+            {orders.map((order) => (
               <li
-                key={order.id_order}
-                className="orders__item"
-                onClick={() => navigate(`/orders/${order.id_order}`)}
+                key={order.id}
+                className="card card-hover cursor-pointer"
+                onClick={() => navigate(`/orders/${order.id}`)}
               >
-                <div className="orders__item-header">
-                  <span className="orders__number">
-                    Заказ №{order.id_order}
+                <div className="flex justify-between items-center mb-2">
+                  <span className="text-base font-semibold text-text">
+                    Заказ №{order.id.slice(-6).toUpperCase()}
                   </span>
-                  <div className="orders__item-badges">
+                  <div className="flex items-center gap-3">
                     <span
-                      className={`orders__status orders__status--${order.status}`}
+                      className={`status-badge status-badge--${order.status}`}
                     >
                       {STATUS_LABELS[order.status]}
                     </span>
 
-                    {order.payment_status === 'pending' &&
-                      order.payment_deadline && (
-                        <CountdownTimer deadline={order.payment_deadline} />
+                    {order.paymentStatus === 'pending' &&
+                      order.paymentDeadline && (
+                        <CountdownTimer deadline={order.paymentDeadline} />
                       )}
                   </div>
                 </div>
-                <div className="orders__item-body">
-                  <span className="orders__date">
-                    {formatDate(order.created_at)}
+                <div className="flex justify-between items-baseline text-sm text-text-muted">
+                  <span>{formatDate(order.createdAt)}</span>
+
+                  <span>{order.items?.length || 0} тов.</span>
+
+                  <span className="text-base font-bold text-primary">
+                    {order.total} ₽
                   </span>
-                  <span className="orders__count">
-                    {order.items_count} тов.
-                  </span>
-                  <span className="orders__total">{order.total} ₽</span>
                 </div>
               </li>
             ))}
+
+            {hasMore && (
+              <button
+                type="button"
+                className="btn btn-outline block mx-auto mt-4 w-full max-w-xs"
+                onClick={() => fetchOrders(false)}
+                disabled={loadingMore}
+              >
+                {loadingMore ? 'Загрузка...' : 'Показать еще'}
+              </button>
+            )}
           </ul>
         )}
       </div>

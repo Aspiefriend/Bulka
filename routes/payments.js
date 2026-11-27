@@ -1,9 +1,8 @@
 const express = require("express");
-const db = require("../db/db");
-const authMiddleware = require("../middleware/auth");
-const crypto = require("crypto");
-
 const router = express.Router();
+const admin = require("firebase-admin");
+const { db, FieldValue } = require("../db/firestore");
+const authMiddleware = require("../middleware/auth");
 
 const shopId = process.env.YOOKASSA_SHOP_ID;
 const secretKey = process.env.YOOKASSA_SECRET_KEY;
@@ -11,64 +10,48 @@ const YOOKASSA_API_URL = "http://localhost:3102/v3/payments";
 const authHeader =
   "Basic " + Buffer.from(`${shopId}:${secretKey}`).toString("base64");
 
-router.post("/", authMiddleware, async (req, res) => {
+router.post("/create", authMiddleware, async (req, res) => {
   try {
     const { orderId } = req.body;
-    const id_user = req.user.id_user;
+    const uid = req.user.uid;
 
-    if (!shopId || !secretKey) {
-      return res.status(500).json({
-        error: {
-          message: "Payment system is not configured",
-          code: "INTERNAL",
-        },
-      });
-    }
+    const orderRef = db.collection("orders").doc(orderId);
+    const orderDoc = await orderRef.get();
 
-    const order = db
-      .prepare("SELECT * FROM orders WHERE id_order = ? AND id_user = ?")
-      .get(orderId, id_user);
-
-    if (!order) {
+    if (!orderDoc.exists) {
       return res
         .status(404)
-        .json({ error: { message: "Order not found", code: "NOT_FOUND" } });
+        .json({ error: { message: "Заказ не найден", code: "NOT_FOUND" } });
+    }
+    const order = orderDoc.data();
+
+    if (order.userId !== uid) {
+      return res
+        .status(403)
+        .json({ error: { message: "Доступ запрещен", code: "FORBIDDEN" } });
+    }
+    if (order.paymentMethod !== "online") {
+      return res
+        .status(400)
+        .json({ error: { message: "Заказ не требует онлайн-оплаты" } });
+    }
+    if (order.paymentStatus === "succeeded") {
+      return res.status(400).json({ error: { message: "Заказ уже оплачен" } });
     }
 
-    if (order.payment_method !== "online") {
-      return res.status(400).json({
-        error: {
-          message: "Order does not require online payment",
-          code: "INVALID_PAYMENT",
-        },
+    if (order.paymentDeadline) {
+      const deadline = order.paymentDeadline.toDate();
+      if (deadline < new Date()) {
+        return res.status(400).json({
+          error: { message: "Срок оплаты истек", code: "DEADLINE_EXPIRED" },
+        });
+      }
+    }
+
+    if (order.paymentId) {
+      const response = await fetch(`${YOOKASSA_API_URL}/${order.paymentId}`, {
+        headers: { Authorization: authHeader },
       });
-    }
-
-    if (order.payment_status !== "pending") {
-      return res.status(400).json({
-        error: {
-          message: "Order is already paid or canceled",
-          code: "INVALID_PAYMENT_STATUS",
-        },
-      });
-    }
-
-    const now = new Date().toISOString();
-    if (order.payment_deadline && order.payment_deadline < now) {
-      return res.status(400).json({
-        error: {
-          message: "Payment deadline expired",
-          code: "DEADLINE_EXPIRED",
-        },
-      });
-    }
-
-    if (order.payment_id) {
-      const response = await fetch(
-        `http://localhost:3102/v3/payments/${order.payment_id}`,
-        { headers: { Authorization: authHeader } },
-      );
-
       if (response.ok) {
         const paymentData = await response.json();
         if (paymentData.status === "pending") {
@@ -81,53 +64,52 @@ router.post("/", authMiddleware, async (req, res) => {
       }
     }
 
-    const idempotenceKey = crypto.randomUUID();
     const response = await fetch(YOOKASSA_API_URL, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "Idempotence-Key": idempotenceKey,
+        "Idempotence-Key": order.idempotencyKey,
         Authorization: authHeader,
       },
       body: JSON.stringify({
         amount: { value: order.total.toFixed(2), currency: "RUB" },
         confirmation: {
           type: "redirect",
-          return_url: "http://localhost:5173/orders/" + order.id_order,
+          return_url:
+            NODE_ENV === "production"
+              ? `http://bulka.localhost.ru/${orderId}`
+              : `http://project-test.ru:5173/orders/${orderId}`,
         },
         capture: true,
-        description: `Payment for order #${order.id_order}`,
-        metadata: { orderId: order.id_order.toString() },
+        description: `Оплата заказа #${orderId}`,
+        metadata: { orderId: orderId },
       }),
     });
 
     const paymentData = await response.json();
 
     if (!response.ok) {
-      console.error("[payments] API Error:", paymentData);
+      console.error("[payments] Ошибка API ЮKassa:", paymentData);
       return res.status(502).json({
         error: {
-          message: paymentData.description || "Payment gateway error",
-          code: "PAYMENT_GATEWAY_ERROR",
+          message: paymentData.description || "Ошибка платежного шлюза",
         },
       });
     }
 
-    db.prepare("UPDATE orders SET payment_id = ? WHERE id_order = ?").run(
-      paymentData.id,
-      order.id_order,
-    );
+    await orderRef.update({ paymentId: paymentData.id });
 
     res.json({
       data: { confirmation_url: paymentData.confirmation.confirmation_url },
     });
   } catch (err) {
-    console.error("[payments] POST /", err);
+    console.error("[payments] Ошибка создания платежа:", err);
     res.status(500).json({
-      error: { message: "Failed to create payment", code: "INTERNAL" },
+      error: { message: "Не удалось создать платеж", code: "INTERNAL" },
     });
   }
 });
+
 router.post("/webhook", async (req, res) => {
   try {
     const event = req.body;
@@ -137,27 +119,32 @@ router.post("/webhook", async (req, res) => {
     }
 
     const paymentId = event.object.id;
-    const order = db
-      .prepare("SELECT * FROM orders WHERE payment_id = ?")
-      .get(paymentId);
 
-    if (!order) {
-      console.error(
-        `[webhook] CRITICAL: Orphan payment! Оплата ${paymentId} есть, а заказа в БД нет.`,
-      );
+    const ordersSnapshot = await db
+      .collection("orders")
+      .where("paymentId", "==", paymentId)
+      .limit(1)
+      .get();
+
+    if (ordersSnapshot.empty) {
+      console.error(`[webhook] Платеж без заказа: ${paymentId}`);
       return res.status(200).send("OK");
     }
 
-    if (
-      order.payment_status === "succeeded" ||
-      order.payment_status === "canceled"
-    ) {
+    const orderDoc = ordersSnapshot.docs[0];
+    const order = orderDoc.data();
+    const orderRef = orderDoc.ref;
+
+    if (order.paymentStatus === "succeeded") {
+      return res.status(200).send("OK");
+    }
+
+    if (order.status === "cancelled") {
       console.log(
-        `[webhook] ⚠️ Требуется возврат для заказа №${order.id_order} (payment_status: ${order.payment_status})`,
+        `[webhook] Заказ ${orderDoc.id} отменен, но пришел платеж. Делаем возврат.`,
       );
 
       const idempotenceKey = crypto.randomUUID();
-
       const refundResponse = await fetch("http://localhost:3102/v3/refunds", {
         method: "POST",
         headers: {
@@ -167,87 +154,73 @@ router.post("/webhook", async (req, res) => {
         },
         body: JSON.stringify({
           payment_id: paymentId,
-          amount: { value: event.object.amount.value, currency: "RUB" },
+          amount: { value: order.total.toFixed(2), currency: "RUB" },
         }),
       });
 
       const refundData = await refundResponse.json();
 
       if (refundResponse.ok) {
-        db.prepare(
-          "UPDATE orders SET payment_status = ? WHERE id_order = ?",
-        ).run("refunded", order.id_order);
+        await orderRef.update({
+          paymentStatus: "refunded",
+          updatedAt: FieldValue.serverTimestamp(),
+        });
         console.log(
-          `[webhook] ✅ Возврат для заказа №${order.id_order} выполнен.`,
+          `[webhook] ✅ Возврат для отмененного заказа ${orderDoc.id} выполнен.`,
         );
-        return res.status(200).send("OK");
       } else {
-        console.error(
-          `[webhook] ❌ Ошибка возврата для заказа №${order.id_order}:`,
-          refundData,
-        );
-        return res.status(500).send("Refund failed");
+        console.error(`[webhook] ❌ Ошибка возврата:`, refundData);
       }
-    }
-    db.prepare(
-      "UPDATE orders SET payment_status = ?, status = ? WHERE id_order = ?",
-    ).run("succeeded", "accepted", order.id_order);
 
-    console.log(`[webhook] Заказ №${order.id_order} успешно оплачен!`);
+      return res.status(200).send("OK");
+    }
+
+    await orderRef.update({
+      paymentStatus: "succeeded",
+      status: "accepted",
+    });
+
+    console.log(`[webhook] Заказ ${orderDoc.id} успешно оплачен!`);
     res.status(200).send("OK");
   } catch (err) {
     console.error("[webhook] Ошибка:", err);
-    res.status(500).send("Internal Server Error");
+    res.status(500).send("Внутренняя ошибка сервера");
   }
 });
+
 router.post("/sync/:orderId", authMiddleware, async (req, res) => {
   try {
     const { orderId } = req.params;
-    const id_user = req.user.id_user;
+    const orderRef = db.collection("orders").doc(orderId);
+    const orderDoc = await orderRef.get();
 
-    const order = db
-      .prepare("SELECT * FROM orders WHERE id_order = ? AND id_user = ?")
-      .get(orderId, id_user);
+    if (!orderDoc.exists)
+      return res.status(404).json({ error: { message: "Заказ не найден" } });
+    const order = orderDoc.data();
 
-    if (!order) {
-      return res
-        .status(404)
-        .json({ error: { message: "Order not found", code: "NOT_FOUND" } });
-    }
-
-    if (!order.payment_id || order.payment_status === "succeeded") {
+    if (!order.paymentId || order.paymentStatus === "succeeded") {
       return res.json({ data: order });
     }
 
-    const response = await fetch(
-      `http://localhost:3102/v3/payments/${order.payment_id}`,
-      {
-        headers: { Authorization: authHeader },
-      },
-    );
+    const response = await fetch(`${YOOKASSA_API_URL}/${order.paymentId}`, {
+      headers: { Authorization: authHeader },
+    });
 
     if (response.ok) {
       const paymentData = await response.json();
-
       if (paymentData.status === "succeeded") {
-        db.prepare(
-          "UPDATE orders SET payment_status = ?, status = ? WHERE id_order = ?",
-        ).run("succeeded", "accepted", order.id_order);
-        console.log(
-          `[payments] Заказ №${order.id_order} синхронизирован (оплачен)`,
-        );
+        await orderRef.update({
+          paymentStatus: "succeeded",
+          status: "accepted",
+        });
       }
     }
 
-    const updatedOrder = db
-      .prepare("SELECT * FROM orders WHERE id_order = ?")
-      .get(orderId);
-    res.json({ data: updatedOrder });
+    const updatedDoc = await orderRef.get();
+    res.json({ data: updatedDoc.data() });
   } catch (err) {
-    console.error("[payments] Sync Error:", err);
-    res
-      .status(500)
-      .json({ error: { message: "Sync failed", code: "INTERNAL" } });
+    console.error("[payments] Ошибка синхронизации:", err);
+    res.status(500).json({ error: { message: "Ошибка синхронизации" } });
   }
 });
 

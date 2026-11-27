@@ -1,3 +1,4 @@
+@reference "../index.css"; /* -------CSS без Tailwind------------------------------------------------------
 .register {
   max-width: 420px;
   margin: 60px auto;
@@ -180,4 +181,4 @@
 
 .register__footer a:hover {
   text-decoration: underline;
-}
+} */

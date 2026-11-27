@@ -1,4 +1,6 @@
-.favorites-error-banner {
+@reference "../index.css";
+
+/* .favorites-error-banner {
   position: fixed;
   top: 80px;
   left: 50%;
@@ -56,4 +58,4 @@
     opacity: 1;
     transform: translate(-50%, 0);
   }
-}
+} */

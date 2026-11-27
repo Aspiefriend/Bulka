@@ -1,11 +1,11 @@
 # Правила для всех роботов
 User-agent: *
+Disallow: /api/
 Disallow: /profile/
 Disallow: /cart/
 Disallow: /checkout/
 Disallow: /orders/
-Disallow: /login
-Disallow: /register
-Disallow: /api/
+Disallow: /favorites/
+Disallow: /admin/
 
-Sitemap: https://example.com/sitemap.xml
+Sitemap: https://bulka.localhost.ru/sitemap.xml

@@ -1,62 +1,44 @@
-const jwt = require("jsonwebtoken");
-const db = require("../db/db");
-
-const JWT_SECRET = process.env.JWT_SECRET;
-if (!JWT_SECRET) {
-  console.error("[middleware/auth] JWT_SECRET is not set");
-  process.exit(1);
-}
-
-module.exports = (req, res, next) => {
+const { db, auth } = require("../db/firestore");
+module.exports = async function authMiddleware(req, res, next) {
   const authHeader = req.headers.authorization;
+
   if (!authHeader || !authHeader.startsWith("Bearer ")) {
-    return res.status(401).json({
-      error: {
-        message: "Требуется авторизация с подтвержденим почты",
-        code: "UNAUTHORIZED",
-      },
-    });
+    return res
+      .status(401)
+      .json({ error: { code: "UNAUTHORIZED", message: "Нет токена" } });
   }
 
-  const token = authHeader.split(" ")[1];
+  const token = authHeader.split("Bearer ")[1];
 
   try {
-    const payload = jwt.verify(token, JWT_SECRET);
-    const idUser = payload.id_user;
-
-    const user = db
-      .prepare(
-        "SELECT id_user, email, name, is_admin, is_active, is_blocked FROM users WHERE id_user = ?",
-      )
-      .get(idUser);
-
-    if (!user) {
+    const decodedToken = await auth.verifyIdToken(token);
+    if (!decodedToken.email_verified) {
       return res.status(403).json({
-        error: { message: "Пользователь не найден", code: "UNAUTHORIZED" },
+        error: { message: "Email not verified", code: "EMAIL_NOT_VERIFIED" },
       });
     }
 
-    if (user.is_active === 0) {
-      return res.status(403).json({
-        error: {
-          message: "Для выполнения действия требуется активированный аккаунт",
-          code: "EMAIL_NOT_ACTIVATED",
-        },
-      });
+    const userDoc = await db.collection("users").doc(decodedToken.uid).get();
+
+    if (!userDoc.exists) {
+      return res
+        .status(403)
+        .json({ error: { code: "FORIBDDEN", message: "Аккаунта нет в базе" } });
+    } else {
+      const userData = userDoc.data();
+      if (userData.is_blocked) {
+        return res
+          .status(403)
+          .json({ code: "ACCOUNT_BLOCKED", message: "Аккаунт заблокирован" });
+      }
+      req.user = { uid: decodedToken.uid, ...userData };
     }
 
-    if (user.is_blocked === 1) {
-      return res.status(403).json({
-        error: { message: "Ваш аккаунт заблокирован", code: "ACCOUNT_BLOCKED" },
-      });
-    }
-
-    req.user = user;
     next();
-  } catch (err) {
-    console.error("[authMiddleware]", err);
-    return res.status(401).json({
-      error: { message: "Неверный или истекший токен", code: "UNAUTHORIZED" },
-    });
+  } catch (error) {
+    console.error("Ошибка токена:", error);
+    res
+      .status(401)
+      .json({ error: { code: "UNAUTHORIZED", message: "Невалидный токен" } });
   }
 };

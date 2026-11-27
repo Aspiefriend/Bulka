@@ -1,4 +1,6 @@
-.favorites-page {
+@reference "../index.css";
+
+/* .favorites-page {
   display: flex;
   flex-direction: column;
   gap: 24px;
@@ -28,4 +30,4 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: 24px;
-}
+} */

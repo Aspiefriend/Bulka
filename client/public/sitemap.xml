@@ -1,9 +1,48 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
-    <loc>https://example.com/</loc>
+    <loc>https://bulka.localhost.ru/</loc>
   </url>
   <url>
-    <loc>https://example.com/catalog</loc>
+    <loc>https://bulka.localhost.ru/catalog</loc>
+  </url>
+  <url>
+    <loc>https://bulka.localhost.ru/bakeries</loc>
+  </url>
+  <url>
+    <loc>https://bulka.localhost.ru/product/1</loc>
+  </url>
+  <url>
+    <loc>https://bulka.localhost.ru/product/2</loc>
+  </url>
+  <url>
+    <loc>https://bulka.localhost.ru/product/3</loc>
+  </url>
+  <url>
+    <loc>https://bulka.localhost.ru/product/4</loc>
+  </url>
+  <url>
+    <loc>https://bulka.localhost.ru/product/5</loc>
+  </url>
+  <url>
+    <loc>https://bulka.localhost.ru/product/6</loc>
+  </url>
+  <url>
+    <loc>https://bulka.localhost.ru/product/7</loc>
+  </url>
+  <url>
+    <loc>https://bulka.localhost.ru/product/8</loc>
+  </url>
+  <url>
+    <loc>https://bulka.localhost.ru/product/9</loc>
+  </url>
+  <url>
+    <loc>https://bulka.localhost.ru/product/10</loc>
+  </url>
+  <url>
+    <loc>https://bulka.localhost.ru/product/11</loc>
+  </url>
+  <url>
+    <loc>https://bulka.localhost.ru/product/12</loc>
   </url>
 </urlset>

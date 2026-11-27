@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import MapModal from '../components/MapModal';
 import './CheckoutPage.css';
+import CheckoutSkeleton from '../components/CheckoutSkeleton';
 
 function CheckoutPage() {
   const navigate = useNavigate();
@@ -34,20 +35,21 @@ function CheckoutPage() {
     setBakeriesLoading(true);
     api
       .get('/bakeries')
-      .then((res) => setBakeries(res.data))
+      .then((res) => setBakeries(res))
       .catch((err) => setError(err.message))
       .finally(() => setBakeriesLoading(false));
   }, [deliveryMethod, bakeries.length]);
 
   function handleMapConfirm(payload) {
-    if (payload.id_bakery) {
-      const bakery = bakeries.find((b) => b.id_bakery === payload.id_bakery);
+    setError(false);
+    if (payload.bakeryId) {
+      const bakery = bakeries.find((b) => b.bakeryId === payload.bakeryId);
       setSelectedBakery({
-        id_bakery: payload.id_bakery,
+        id_bakery: payload.bakeryId,
         name: bakery?.name ?? 'Пекарня',
         address: payload.address,
       });
-      setIdBakery(payload.id_bakery);
+      setIdBakery(payload.bakeryId);
     } else {
       setAddress(payload.address);
       setApartment('');
@@ -61,8 +63,8 @@ function CheckoutPage() {
 
     try {
       const payload = {
-        delivery_method: deliveryMethod,
-        payment_method: paymentMethod,
+        deliveryMethod: deliveryMethod,
+        paymentMethod: paymentMethod,
       };
 
       if (comment.trim()) {
@@ -83,18 +85,19 @@ function CheckoutPage() {
           setError('Выберите пекарню для самовывоза.');
           return;
         }
-        payload.id_bakery = idBakery;
+        payload.bakeryId = idBakery;
       }
+      console.log(payload);
 
       const res = await api.post('/orders', payload);
-      const id_order = res.data.id_order;
+      const id_order = res.data.orderId;
 
       clearCart();
 
       if (paymentMethod === 'online') {
-        const payRes = await api.post('/payments', { orderId: id_order });
+        const payRes = await api.post('/payments', { orderId: orderId });
         window.location.href = payRes.data.confirmation_url;
-        return; // важно: не даём коду ниже перебить редирект
+        return;
       }
 
       navigate(`/orders/${id_order}`);
@@ -110,10 +113,18 @@ function CheckoutPage() {
       <>
         <title>Войдите в профиль — Булка</title>
         <meta name="robots" content="noindex" />
-        <div className="checkout">
-          <h1 className="checkout__title">Оформление заказа</h1>
-          <p className="checkout__message">
-            Войдите, чтобы оформить заказ. <Link to="/login">Войти</Link>
+        <div className="max-w-3xl mx-auto px-4 py-8">
+          <h1 className="text-3xl font-bold tracking-tight mb-6">
+            Оформление заказа
+          </h1>
+          <p className="text-center text-text-muted py-10">
+            Войдите, чтобы оформить заказ.{' '}
+            <Link
+              to="/login"
+              className="text-primary font-medium hover:underline"
+            >
+              Войти
+            </Link>
           </p>
         </div>
       </>
@@ -125,10 +136,7 @@ function CheckoutPage() {
       <>
         <title>Загрузка... — Булка</title>
         <meta name="robots" content="noindex" />
-        <div className="checkout">
-          <h1 className="checkout__title">Оформление заказа</h1>
-          <p className="checkout__message">Загрузка...</p>
-        </div>
+        <CheckoutSkeleton />
       </>
     );
   }
@@ -138,10 +146,18 @@ function CheckoutPage() {
       <>
         <title>Корзина пуста — Булка</title>
         <meta name="robots" content="noindex" />
-        <div className="checkout">
-          <h1 className="checkout__title">Оформление заказа</h1>
-          <p className="checkout__message">
-            Корзина пуста. <Link to="/catalog">Перейти в каталог</Link>
+        <div className="max-w-3xl mx-auto px-4 py-8">
+          <h1 className="text-3xl font-bold tracking-tight mb-6">
+            Оформление заказа
+          </h1>
+          <p className="text-center text-text-muted py-10">
+            Корзина пуста.{' '}
+            <Link
+              to="/catalog"
+              className="text-primary font-medium hover:underline"
+            >
+              Перейти в каталог
+            </Link>
           </p>
         </div>
       </>
@@ -154,51 +170,57 @@ function CheckoutPage() {
     <>
       <title>Оформление заказа — Булка</title>
       <meta name="robots" content="noindex" />
-      <div className="checkout">
-        <h1 className="checkout__title">Оформление заказа</h1>
+      <div className="max-w-3xl mx-auto px-4 py-8">
+        <h1 className="text-3xl font-bold tracking-tight mb-6">
+          Оформление заказа
+        </h1>
 
-        <form className="checkout__form" onSubmit={handleSubmit}>
-          {error && <p className="checkout__error">{error}</p>}
+        <form className="flex flex-col gap-6" onSubmit={handleSubmit}>
+          {error && <p className="error-text">{error}</p>}
 
-          <section className="checkout__section">
-            <h2 className="checkout__section-title">Способ получения</h2>
-            <div className="checkout__radios">
-              <label className="checkout__radio">
+          <section className="flex flex-col gap-3">
+            <h2 className="text-lg font-semibold text-text mb-1">
+              Способ получения
+            </h2>
+            <div className="flex flex-col gap-2">
+              <label className="flex items-center gap-2 cursor-pointer text-[15px] py-2">
                 <input
                   type="radio"
                   name="delivery"
                   value="delivery"
                   checked={deliveryMethod === 'delivery'}
                   onChange={(e) => setDeliveryMethod(e.target.value)}
+                  className="accent-primary cursor-pointer"
                 />
                 <span>Доставка курьером</span>
               </label>
-              <label className="checkout__radio">
+              <label className="flex items-center gap-2 cursor-pointer text-[15px] py-2">
                 <input
                   type="radio"
                   name="delivery"
                   value="pickup"
                   checked={deliveryMethod === 'pickup'}
                   onChange={(e) => setDeliveryMethod(e.target.value)}
+                  className="accent-primary cursor-pointer"
                 />
                 <span>Самовывоз из пекарни</span>
               </label>
             </div>
 
             {deliveryMethod === 'delivery' ? (
-              <div className="checkout__field">
-                <span>Адрес доставки</span>
+              <div className="flex flex-col gap-2 mt-2">
+                <span className="field-label">Адрес доставки</span>
 
                 {address ? (
                   <>
-                    <div className="checkout__selected">
-                      <div className="checkout__selected-info">
-                        <MapPin size={18} />
-                        <span>{address}</span>
+                    <div className="flex items-center justify-between gap-3 p-3 border border-border rounded-lg bg-surface">
+                      <div className="flex items-start gap-2.5 text-text text-sm leading-relaxed min-w-0">
+                        <MapPin size={18} className="shrink-0 mt-0.5" />
+                        <span className="wrap-break-word">{address}</span>
                       </div>
                       <button
                         type="button"
-                        className="checkout__change-btn"
+                        className="btn btn-ghost shrink-0 px-3 py-1.5 text-[13px]"
                         onClick={() => setMapOpen(true)}
                       >
                         Изменить
@@ -207,7 +229,7 @@ function CheckoutPage() {
 
                     <input
                       type="text"
-                      className="checkout__apartment-input"
+                      className="input mt-2"
                       value={apartment}
                       onChange={(e) => setApartment(e.target.value)}
                       placeholder="Квартира / офис (необязательно)"
@@ -216,7 +238,7 @@ function CheckoutPage() {
                 ) : (
                   <button
                     type="button"
-                    className="checkout__map-btn"
+                    className="flex items-center justify-center gap-2 w-full p-3 border border-dashed border-border rounded-lg bg-surface text-primary font-medium text-sm transition-colors hover:border-primary hover:bg-primary-light"
                     onClick={() => setMapOpen(true)}
                   >
                     <MapPin size={18} />
@@ -225,25 +247,25 @@ function CheckoutPage() {
                 )}
               </div>
             ) : (
-              <div className="checkout__field">
-                <span>Выберите пекарню</span>
+              <div className="flex flex-col gap-2 mt-2">
+                <span className="field-label">Выберите пекарню</span>
 
                 {bakeriesLoading ? (
-                  <p className="checkout__hint">Загрузка пекарен...</p>
+                  <p className="text-sm text-text-muted">Загрузка пекарен...</p>
                 ) : selectedBakery ? (
-                  <div className="checkout__selected">
-                    <div className="checkout__selected-info">
-                      <MapPin size={18} />
+                  <div className="flex items-center justify-between gap-3 p-3 border border-border rounded-lg bg-surface">
+                    <div className="flex items-start gap-2.5 text-text text-sm leading-relaxed min-w-0">
+                      <MapPin size={18} className="shrink-0 mt-0.5" />
                       <div>
                         <strong>{selectedBakery.name}</strong>
-                        <div className="checkout__selected-sub">
+                        <div className="text-[13px] text-text-muted mt-0.5">
                           {selectedBakery.address}
                         </div>
                       </div>
                     </div>
                     <button
                       type="button"
-                      className="checkout__change-btn"
+                      className="btn btn-ghost shrink-0 px-3 py-1.5 text-[13px]"
                       onClick={() => setMapOpen(true)}
                     >
                       Изменить
@@ -252,7 +274,7 @@ function CheckoutPage() {
                 ) : (
                   <button
                     type="button"
-                    className="checkout__map-btn"
+                    className="flex items-center justify-center gap-2 w-full p-3 border border-dashed border-border rounded-lg bg-surface text-primary font-medium text-sm transition-colors hover:border-primary hover:bg-primary-light"
                     onClick={() => setMapOpen(true)}
                   >
                     <MapPin size={18} />
@@ -263,48 +285,53 @@ function CheckoutPage() {
             )}
           </section>
 
-          <section className="checkout__section">
-            <h2 className="checkout__section-title">Способ оплаты</h2>
-            <div className="checkout__radios">
-              <label className="checkout__radio">
+          <section className="flex flex-col gap-3">
+            <h2 className="text-lg font-semibold text-text mb-1">
+              Способ оплаты
+            </h2>
+            <div className="flex flex-col gap-2">
+              <label className="flex items-center gap-2 cursor-pointer text-[15px] py-2">
                 <input
                   type="radio"
                   name="payment"
                   value="card"
                   checked={paymentMethod === 'card'}
                   onChange={(e) => setPaymentMethod(e.target.value)}
+                  className="accent-primary cursor-pointer"
                 />
                 <span>Картой при получении</span>
               </label>
-              <label className="checkout__radio">
+              <label className="flex items-center gap-2 cursor-pointer text-[15px] py-2">
                 <input
                   type="radio"
                   name="payment"
                   value="cash"
                   checked={paymentMethod === 'cash'}
                   onChange={(e) => setPaymentMethod(e.target.value)}
+                  className="accent-primary cursor-pointer"
                 />
                 <span>Наличными при получении</span>
               </label>
-              <label className="checkout__radio">
+              <label className="flex items-center gap-2 cursor-pointer text-[15px] py-2">
                 <input
                   type="radio"
                   name="payment"
                   value="online"
                   checked={paymentMethod === 'online'}
                   onChange={(e) => setPaymentMethod(e.target.value)}
+                  className="accent-primary cursor-pointer"
                 />
                 <span>Онлайн (карта, СБП)</span>
               </label>
             </div>
           </section>
 
-          <section className="checkout__section">
-            <h2 className="checkout__section-title">
+          <section className="flex flex-col gap-3">
+            <h2 className="text-lg font-semibold text-text mb-1">
               Комментарий (опционально)
             </h2>
             <textarea
-              className="checkout__textarea"
+              className="textarea"
               value={comment}
               onChange={(e) => setComment(e.target.value)}
               placeholder="Позвоните за 10 минут до приезда"
@@ -312,14 +339,14 @@ function CheckoutPage() {
             />
           </section>
 
-          <div className="checkout__summary">
+          <div className="flex items-baseline justify-between py-4 border-t border-border text-base text-text-muted">
             <span>Итого:</span>
-            <span className="checkout__total">{total} ₽</span>
+            <span className="text-2xl font-bold text-primary">{total} ₽</span>
           </div>
 
           <button
             type="submit"
-            className="checkout__submit"
+            className="btn btn-lg btn-primary w-full"
             disabled={submitting}
           >
             {submitting ? 'Оформляем...' : 'Оформить заказ'}

@@ -1,4 +1,5 @@
-.hero {
+@reference "../index.css";
+/* .hero {
   background: var(--color-surface);
   border-radius: 24px;
   padding: 60px;
@@ -102,34 +103,4 @@
 
 .hero__image-placeholder:hover img {
   transform: scale(1.05);
-}
-
-/* Адаптив для телефонов */
-@media (max-width: 900px) {
-  .hero {
-    padding: 40px 20px;
-  }
-
-  .hero__container {
-    grid-template-columns: 1fr;
-    text-align: center;
-  }
-
-  .hero__title {
-    font-size: 36px;
-  }
-
-  .hero__subtitle {
-    margin: 0 auto;
-  }
-
-  .hero__actions {
-    justify-content: center;
-    flex-direction: column;
-  }
-
-  .hero__image-wrapper {
-    min-height: 300px;
-    justify-content: center;
-  }
-}
+} */

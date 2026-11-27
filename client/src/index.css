@@ -11,8 +11,139 @@
   --color-text-muted: #4b5563;
 
   --radius-bento: 24px;
+  --radius-DEFAULT: 12px;
+  --radius-lg: 12px;
 }
-:root {
+/* =========================================
+   ГЛОБАЛЬНЫЕ КОМПОНЕНТЫ (Tailwind @apply)
+   ========================================= */
+
+/* --- БАЗОВЫЕ КНОПКИ --- */
+.btn {
+  @apply font-medium rounded-lg transition-colors inline-flex items-center justify-center gap-2 cursor-pointer;
+}
+.btn:disabled {
+  @apply opacity-60 cursor-not-allowed;
+}
+
+/* Размеры кнопок */
+.btn-sm {
+  @apply px-3 py-1.5 text-sm;
+}
+.btn-md {
+  @apply px-5 py-2.5 text-base;
+}
+.btn-lg {
+  @apply px-8 py-4 text-lg;
+}
+
+/* Цвета кнопок */
+.btn-primary {
+  @apply bg-primary text-white hover:bg-primary-dark;
+}
+.btn-outline {
+  @apply bg-transparent text-primary border border-primary hover:bg-primary hover:text-white;
+}
+.btn-ghost {
+  @apply bg-transparent text-text hover:bg-bg;
+}
+.btn-danger {
+  @apply bg-[#c0392b] text-white hover:bg-[#a93226];
+}
+
+/* --- ИНПУТЫ --- */
+.input {
+  @apply w-full p-3 bg-bg border border-border rounded-lg text-[15px] text-text transition-colors focus:outline-none focus:border-primary;
+}
+.input-error {
+  @apply border-[#c0392b];
+}
+.textarea {
+  @apply w-full p-3 bg-bg border border-border rounded-lg text-[15px] text-text transition-colors focus:outline-none focus:border-primary resize-y min-h-25;
+}
+
+/* --- КАРТОЧКИ --- */
+.card {
+  @apply bg-surface border border-border rounded-lg p-5;
+}
+.card-hover {
+  @apply transition-all hover:shadow-md hover:-translate-y-0.5;
+}
+.card-bento {
+  @apply bg-surface border border-border rounded-[24px] overflow-hidden;
+}
+
+/* --- ТЕКСТОВЫЕ УТИЛИТЫ --- */
+.error-text {
+  @apply text-[#d94f3d] bg-[#fdecea] p-3 rounded-lg text-sm;
+}
+.success-text {
+  @apply text-[#2e7d32] text-sm font-medium;
+}
+
+/* --- РАЗДЕЛИТЕЛИ --- */
+.divider {
+  @apply flex items-center text-center my-6 text-text-muted text-sm;
+}
+.divider::before,
+.divider::after {
+  content: '';
+  @apply flex-1 border-b border-border;
+}
+.divider span {
+  @apply px-3;
+}
+
+/* --- Статусы заказов --- */
+.status-badge {
+  @apply px-2.5 py-1 rounded-md text-xs font-semibold uppercase tracking-wider;
+}
+.status-badge--new,
+.status-badge--accepted {
+  @apply bg-primary-light text-primary;
+}
+.status-badge--cooking,
+.status-badge--delivering {
+  @apply bg-[#fef3c7] text-[#92400e];
+}
+.status-badge--done {
+  @apply bg-[#dcfce7] text-[#166534];
+}
+.status-badge--cancelled {
+  @apply bg-gray-100 text-gray-500;
+}
+
+.btn-google {
+  @apply flex items-center justify-center gap-3 w-full px-5 py-3 bg-white border border-[#dadce0] rounded-lg text-[#3c4043] font-medium text-base transition-colors hover:bg-gray-50 focus:outline-none disabled:opacity-60 disabled:cursor-not-allowed;
+}
+.google-btn-wrapper.disabled {
+  @apply opacity-60 pointer-events-none cursor-not-allowed;
+}
+
+.footer-link {
+  @apply mt-6 text-center text-sm text-text-muted;
+}
+
+.footer-link a {
+  @apply text-primary font-medium hover:underline;
+}
+button:not(:disabled),
+a,
+[role='button'] {
+  cursor: pointer;
+}
+
+/* Убираем указатель для заблокированных кнопок */
+button:disabled {
+  cursor: not-allowed;
+}
+/* Заглушка на время загрузки чанка страницы:
+   резервирует высоту контентной области, чтобы контент не сдвигался (CLS) */
+.page-placeholder {
+  min-height: 60vh;
+}
+
+/* :root {
   --color-bg: #f5f6f8;
   --color-surface: #ffffff;
   --color-border: #e2e4e9;
@@ -27,14 +158,14 @@
   --font-main:
     'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --container: 1200px;
-  --radius: 8px;
-}
-
+  --radius: 12px;
+} */
+/* 
 * {
   margin: 0;
   padding: 0;
   box-sizing: border-box;
-}
+} */
 
 body {
   font-family: var(--font-main);
@@ -45,25 +176,25 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-a {
+/* a {
   color: inherit;
   text-decoration: none;
-}
+} */
 
-button {
+/* button {
   font-family: inherit;
   cursor: pointer;
   border: none;
-}
+} */
 
-img {
+/* img {
   max-width: 100%;
   display: block;
 }
 
 ul {
   list-style: none;
-}
+} */
 
 .container {
   max-width: var(--container);
@@ -71,7 +202,6 @@ ul {
   padding: 0 20px;
 }
 
-/* Каркас приложения */
 .app {
   display: flex;
   flex-direction: column;
@@ -83,7 +213,7 @@ ul {
   padding: 40px 0;
 }
 
-h1 {
+/* h1 {
   font-size: 32px;
   font-weight: 700;
   margin-bottom: 12px;
@@ -94,4 +224,4 @@ h2 {
   font-size: 24px;
   font-weight: 600;
   margin-bottom: 8px;
-}
+} */

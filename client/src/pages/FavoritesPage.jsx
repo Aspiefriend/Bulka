@@ -1,42 +1,65 @@
 import { Link } from 'react-router-dom';
 import { useFavorites } from '../context/FavoritesContext';
-import { useAuth } from '../context/AuthContext';
 import ProductCard from '../components/ProductCard';
 import './FavoritesPage.css';
+import ProductCardSkeleton from '../components/ProductCardSkeleton';
 
 function FavoritesPage() {
   const { favorites, loading } = useFavorites();
 
   if (loading) {
     return (
-      <div className="favorites-page">
-        <h1 className="favorites-page__title">Избранное</h1>
-        <p className="favorites-page__status">Загрузка...</p>
-      </div>
+      <>
+        <title>Загрузка - Булка</title>
+        <meta name="robots" content="noindex" />
+        <div className="flex flex-col gap-6 min-h-[80vh]">
+          <h1 className="text-3xl font-bold tracking-tight mb-2">Избранное</h1>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 min-h-[112.5] ">
+            {[...Array(5)].map((_, i) => (
+              <ProductCardSkeleton key={i} />
+            ))}
+          </div>
+        </div>
+      </>
     );
   }
 
   if (favorites.length === 0) {
     return (
-      <div className="favorites-page">
-        <h1 className="favorites-page__title">Избранное</h1>
-        <p className="favorites-page__empty">
-          В избранном пока пусто. <Link to="/catalog">Перейти в каталог</Link>
-        </p>
-      </div>
+      <>
+        <title>Корзина - Булка</title>
+        <div className="flex flex-col gap-6">
+          <h1 className="text-3xl font-bold tracking-tight mb-2">Избранное</h1>
+          <p className="text-center py-10 text-text-muted">
+            В избранном пока пусто.{' '}
+            <Link
+              to="/catalog"
+              className="text-primary font-medium hover:underline"
+            >
+              Перейти в каталог
+            </Link>
+          </p>
+        </div>
+      </>
     );
   }
 
   return (
-    <div className="favorites-page">
-      <h1 className="favorites-page__title">Избранное</h1>
+    <>
+      <title>Корзина - Булка</title>
+      <div className="flex flex-col gap-6">
+        <h1 className="text-3xl font-bold tracking-tight mb-2 min-h-[80vh]">
+          Избранное
+        </h1>
 
-      <div className="favorites-page__grid">
-        {favorites.map((product) => (
-          <ProductCard key={product.id_product} product={product} />
-        ))}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 min-h-[112.5]">
+          {favorites.map((product) => (
+            <ProductCard key={product.productId} product={product} />
+          ))}
+        </div>
       </div>
-    </div>
+    </>
   );
 }
 

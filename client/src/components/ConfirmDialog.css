@@ -1,4 +1,6 @@
-.confirm-dialog__overlay {
+@reference "../index.css";
+
+/* .confirm-dialog__overlay {
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.4);
@@ -73,4 +75,4 @@
 .confirm-dialog__btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
-}
+} */

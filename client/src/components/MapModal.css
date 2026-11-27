@@ -1,4 +1,5 @@
-.map-modal__overlay {
+@reference "../index.css";
+/* .map-modal__overlay {
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.4);
@@ -223,21 +224,4 @@
 .map-modal__btn--primary:hover {
   background: var(--color-primary-dark);
   border-color: var(--color-primary-dark);
-}
-
-@media (max-width: 960px) {
-  .map-modal__window {
-    width: 100%;
-    height: 100%;
-    border-radius: 0;
-    padding: 16px 0;
-  }
-
-  .map-modal__overlay {
-    padding: 0;
-  }
-
-  .map-modal__map {
-    margin: 0 16px;
-  }
-}
+} */

@@ -1,4 +1,6 @@
-.home {
+@reference "../index.css";
+
+/* .home {
   display: flex;
   flex-direction: column;
   gap: 40px;
@@ -32,4 +34,4 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
   gap: 16px;
-}
+} */

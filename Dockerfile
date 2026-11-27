@@ -1,42 +1,54 @@
-# ─── Stage 1: сборка фронта ───
+# ---------- Stage 1: Сборка фронтенда ----------
 FROM node:24-slim AS client-build
 
-WORKDIR /client
+# Устанавливаем рабочую директорию внутри контейнера
+WORKDIR /app/client
 
+# Копируем файлы зависимостей фронтенда (из папки client/ на хосте)
 COPY client/package*.json ./
-RUN npm ci
 
+# Устанавливаем ВСЕ зависимости (dev тоже нужны для сборки Vite!)
+RUN npm ci 
+
+# Копируем исходный код фронтенда
 COPY client/ ./
+
+# Передаем переменные окружения для Vite
 ARG VITE_GOOGLE_CLIENT_ID
 ARG VITE_YMAPS_APIKEY
+ARG VITE_GEOCODE_APIKEY
 ENV VITE_GOOGLE_CLIENT_ID=$VITE_GOOGLE_CLIENT_ID
 ENV VITE_YMAPS_APIKEY=$VITE_YMAPS_APIKEY
+ENV VITE_GEOCODE_APIKEY=$VITE_GEOCODE_APIKEY
+
+# Собираем проект
 RUN npm run build
 
-# ─── Stage 2: финальный образ ───
-FROM node:24-slim
 
-RUN apt-get update && apt-get install -y \
-    python3 make g++ \
-    && rm -rf /var/lib/apt/lists/* /var/cache/apt/*
+# ---------- Stage 2: Финальный образ бэкенда ----------
+FROM node:24-slim
 
 WORKDIR /app
 
+# Копируем package.json бэкенда (лежит в корне проекта)
 COPY package*.json ./
+
+# Ставим только production-зависимости бэкенда
 RUN npm ci --omit=dev
 
+# Копируем исходный код бэкенда (server.js, db/, routes/ и т.д.)
 COPY . .
 
-# Собранный фронт из первой стадии
-COPY --from=client-build /client/dist ./client/dist
+# Копируем собранную папку dist из первой стадии в папку client/
+COPY --from=client-build /app/client/dist ./client/dist
 
+# Переменные окружения для сервера
 ENV PORT=3000
 ENV NODE_ENV=production
-ENV DB_PATH=/app/data/bulka.db
 
 EXPOSE 3000
-RUN mkdir -p /app/data && chown -R node:node /app/data
 
 USER node
 
-CMD ["sh", "-c", "node db/init-db.js && node server.js"]
+# Запуск сервера
+CMD ["node", "server.js"]

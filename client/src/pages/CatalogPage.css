@@ -1,4 +1,6 @@
-.catalog {
+@reference "../index.css";
+
+/* .catalog {
   display: flex;
   flex-direction: column;
   gap: 40px;
@@ -38,4 +40,4 @@
   text-align: center;
   padding: 60px 0;
   color: var(--color-text-muted);
-}
+} */

@@ -1,4 +1,6 @@
-.checkout {
+@reference "../index.css";
+
+/* .checkout {
   max-width: 640px;
   margin: 0 auto;
 }
@@ -252,14 +254,4 @@
 .checkout__apartment-input:focus {
   outline: none;
   border-color: var(--color-primary);
-}
-
-@media (max-width: 640px) {
-  .checkout {
-    padding: 0 16px;
-  }
-
-  .checkout__title {
-    font-size: 24px;
-  }
-}
+} */

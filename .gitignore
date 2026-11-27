@@ -23,3 +23,8 @@ Thumbs.db
 .vite/
 deploy/certs/
 deploy/data/
+certs/
+data/
+
+
+serviceAccountKey.json

@@ -10,6 +10,7 @@ function BakeriesPage() {
   const [bakeries, setBakeries] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeBakeryId, setActiveBakeryId] = useState(null);
+  const [showMap, setShowMap] = useState(false);
   const mapRef = useRef(null);
 
   const defaultState = {
@@ -20,13 +21,13 @@ function BakeriesPage() {
   useEffect(() => {
     api
       .get('/bakeries')
-      .then((res) => setBakeries(res.data))
+      .then((res) => setBakeries(res))
       .catch((err) => console.error(err))
       .finally(() => setLoading(false));
   }, []);
 
   function handleCardClick(bakery) {
-    setActiveBakeryId(bakery.id_bakery);
+    setActiveBakeryId(bakery.bakeryId);
 
     if (mapRef.current && bakery.latitude && bakery.longitude) {
       mapRef.current.setCenter([bakery.latitude, bakery.longitude], 15);
@@ -34,94 +35,140 @@ function BakeriesPage() {
   }
 
   function handlePlacemarkClick(bakery) {
-    setActiveBakeryId(bakery.id_bakery);
+    setActiveBakeryId(bakery.bakeryId);
   }
 
-  if (loading) return <p className="bakeries-page__status">Загрузка...</p>;
-
-  return (
-    <div className="bakeries-page">
-      <h1 className="bakeries-page__title">Наши пекарни</h1>
-
-      <div className="bakeries-page__map-wrapper">
-        <YMaps query={{ apikey: YMAPS_APIKEY }}>
-          <Map
-            defaultState={defaultState}
-            width="100%"
-            height="100%"
-            instanceRef={mapRef}
-          >
-            {bakeries.map(
-              (bakery) =>
-                bakery.latitude &&
-                bakery.longitude && (
-                  <Placemark
-                    key={bakery.id_bakery}
-                    geometry={[bakery.latitude, bakery.longitude]}
-                    properties={{
-                      hintContent: bakery.name,
-                      balloonContent: `
-                      <div style="font-family: sans-serif; padding: 4px;">
-                        <strong style="font-size: 14px;">${bakery.name}</strong><br/>
-                        <span style="color: #666; font-size: 12px;">${bakery.address}</span>
-                      </div>
-                    `,
-                    }}
-                    modules={[
-                      'geoObject.addon.balloon',
-                      'geoObject.addon.hint',
-                    ]}
-                    onClick={() => handlePlacemarkClick(bakery)}
-                    options={{}}
-                  />
-                )
-            )}
-          </Map>
-        </YMaps>
-      </div>
-
-      <div className="bakeries-page__list">
-        {bakeries.map((bakery) => (
-          <div
-            key={bakery.id_bakery}
-            id={`bakery-${bakery.id_bakery}`}
-            className={`bakery-card ${activeBakeryId === bakery.id_bakery ? 'bakery-card--active' : ''}`}
-            onClick={() => handleCardClick(bakery)}
-          >
-            {bakery.photo && (
-              <img
-                src={bakery.photo}
-                alt={bakery.name}
-                className="bakery-card__photo"
-              />
-            )}
-
-            <div className="bakery-card__content">
-              <h3 className="bakery-card__name">{bakery.name}</h3>
-
-              <div className="bakery-card__info">
-                <div className="bakery-card__row">
-                  <MapPin size={16} />
-                  <span>{bakery.address}</span>
-                </div>
-                {bakery.phone && (
-                  <div className="bakery-card__row">
-                    <Phone size={16} />
-                    <span>{bakery.phone}</span>
-                  </div>
-                )}
-                {bakery.work_hours && (
-                  <div className="bakery-card__row">
-                    <Clock size={16} />
-                    <span>{bakery.work_hours}</span>
-                  </div>
-                )}
+  if (loading) {
+    return (
+      <div className="flex flex-col gap-10 py-5">
+        <h1 className="text-3xl font-bold tracking-tight m-0">Наши пекарни</h1>
+        <div className="h-87.5 rounded-3xl bg-gray-200 animate-pulse" />
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {[...Array(2)].map((_, i) => (
+            <div
+              key={i}
+              className="bg-surface border border-border rounded-lg overflow-hidden"
+            >
+              <div className="h-45 bg-gray-200 animate-pulse" />
+              <div className="p-6 flex flex-col gap-3">
+                <div className="h-5 bg-gray-200 animate-pulse rounded w-1/2" />
+                <div className="h-4 bg-gray-200 animate-pulse rounded w-3/4" />
+                <div className="h-4 bg-gray-200 animate-pulse rounded w-2/3" />
               </div>
             </div>
-          </div>
-        ))}
+          ))}
+        </div>
       </div>
-    </div>
+    );
+  }
+
+  return (
+    <>
+      <title>Пекарни - Булка</title>
+      <div className="flex flex-col gap-10 py-5">
+        <h1 className="text-3xl font-bold tracking-tight m-0">Наши пекарни</h1>
+
+        <div className="h-87.5 rounded-3xl overflow-hidden border border-border shadow-sm relative bg-gray-100 flex items-center justify-center">
+          {!showMap ? (
+            <button
+              onClick={() => setShowMap(true)}
+              className="btn btn-primary btn-lg"
+            >
+              Показать карту
+            </button>
+          ) : (
+            <YMaps query={{ apikey: YMAPS_APIKEY }}>
+              <Map
+                defaultState={defaultState}
+                width="100%"
+                height="100%"
+                instanceRef={mapRef}
+              >
+                {bakeries.map(
+                  (bakery) =>
+                    bakery.latitude &&
+                    bakery.longitude && (
+                      <Placemark
+                        key={bakery.bakeryId}
+                        geometry={[bakery.latitude, bakery.longitude]}
+                        properties={{
+                          hintContent: bakery.name,
+                          balloonContent: `
+                        <div style="font-family: sans-serif; padding: 4px;">
+                          <strong style="font-size: 14px;">${bakery.name}</strong><br/>
+                          <span style="color: #666; font-size: 12px;">${bakery.address}</span>
+                        </div>
+                      `,
+                        }}
+                        modules={[
+                          'geoObject.addon.balloon',
+                          'geoObject.addon.hint',
+                        ]}
+                        onClick={() => handlePlacemarkClick(bakery)}
+                      />
+                    )
+                )}
+              </Map>
+            </YMaps>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {bakeries.map((bakery) => (
+            <div
+              key={bakery.bakeryId}
+              id={`bakery-${bakery.bakeryId}`}
+              className={`bakery-card ${activeBakeryId === bakery.bakeryId ? 'bakery-card--active' : ''}`}
+              onClick={() => handleCardClick(bakery)}
+            >
+              {bakery.photo && (
+                <img
+                  src={bakery.photo}
+                  alt={bakery.name}
+                  loading="lazy"
+                  width="400"
+                  height="180"
+                  className="w-full h-45 object-cover border-b border-border"
+                />
+              )}
+
+              <div className="p-6 flex flex-col flex-1">
+                <h3 className="text-xl font-bold m-0 mb-4 text-text">
+                  {bakery.name}
+                </h3>
+                <div className="flex flex-col gap-3 mb-6 flex-1">
+                  <div className="flex items-start gap-3 text-[15px] text-text-muted leading-relaxed">
+                    <MapPin
+                      size={16}
+                      className="shrink-0 mt-0.5 text-primary"
+                    />
+                    <span>{bakery.address}</span>
+                  </div>
+                  {bakery.phone && (
+                    <div className="flex items-start gap-3 text-[15px] text-text-muted leading-relaxed">
+                      <Phone
+                        size={16}
+                        className="shrink-0 mt-0.5 text-primary"
+                      />
+                      <span>{bakery.phone}</span>
+                    </div>
+                  )}
+                  {bakery.work_hours && (
+                    <div className="flex items-start gap-3 text-[15px] text-text-muted leading-relaxed">
+                      <Clock
+                        size={16}
+                        className="shrink-0 mt-0.5 text-primary"
+                      />
+                      <span>{bakery.work_hours}</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </>
   );
 }
 

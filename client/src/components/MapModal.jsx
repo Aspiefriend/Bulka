@@ -53,14 +53,6 @@ function MapModal({
     };
   }, [isOpen]);
 
-  function handleModeChange(nextMode) {
-    if (nextMode === mode) return;
-    if (clickTimerRef.current) clearTimeout(clickTimerRef.current);
-    setMode(nextMode);
-    setSelectedCoords(null);
-    setSearchError('');
-    setConfirmError('');
-  }
   async function geocodeRequest(geocodeString) {
     const url = new URL('https://geocode-maps.yandex.ru/v1/');
     url.searchParams.set('apikey', import.meta.env.VITE_YMAPS_APIKEY);
@@ -161,7 +153,7 @@ function MapModal({
 
   function handleBakeryClick(bakery) {
     onConfirm?.({
-      id_bakery: bakery.id_bakery,
+      bakeryId: bakery.bakeryId,
       address: bakery.address,
     });
     onClose();
@@ -187,49 +179,53 @@ function MapModal({
 
   return (
     <div
-      className="map-modal__overlay"
+      className="fixed inset-0 bg-black/40 flex items-center justify-center z-900 p-5"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="map-modal__window" role="dialog" aria-modal="true">
-        <header className="map-modal__header">
-          <h2 className="map-modal__title">
+      <div
+        className="bg-surface rounded-3xl shadow-2xl w-full max-w-225 h-150 max-h-full flex flex-col gap-4 py-5 overflow-hidden"
+        role="dialog"
+        aria-modal="true"
+      >
+        <header className="flex items-center justify-between px-6 shrink-0">
+          <h2 className="text-xl font-semibold m-0 text-text">
             {mode === 'pickup' ? 'Выберите пекарню' : 'Укажите адрес доставки'}
           </h2>
           <button
             type="button"
-            className="map-modal__close"
+            className="flex items-center justify-center w-9 h-9 rounded-lg bg-transparent text-text-muted transition-colors hover:bg-bg hover:text-text shrink-0"
             onClick={onClose}
             aria-label="Закрыть"
           >
             <X size={20} />
           </button>
         </header>
-
-        <div className="map-modal__tabs">
-          <button
-            type="button"
-            className={`map-modal__tab ${mode === 'pickup' ? 'map-modal__tab--active' : ''}`}
-            onClick={() => handleModeChange('pickup')}
-          >
-            Самовывоз
-          </button>
-          <button
-            type="button"
-            className={`map-modal__tab ${mode === 'delivery' ? 'map-modal__tab--active' : ''}`}
-            onClick={() => handleModeChange('delivery')}
-          >
-            Доставка
-          </button>
+        <div className="flex gap-1 px-6 border-b border-border shrink-0">
+          {mode === 'pickup' ? (
+            <button
+              type="button"
+              className={`px-4.5 py-2.5 bg-transparent border-none border-b-2 -mb-px text-[15px] font-medium cursor-pointer transition-colors 'text-primary border-primary'`}
+            >
+              Самовывоз
+            </button>
+          ) : (
+            <button
+              type="button"
+              className={`px-4.5 py-2.5 bg-transparent border-none border-b-2 -mb-px text-[15px] font-medium cursor-pointer transition-colors 'text-primary border-primary'`}
+            >
+              Доставка
+            </button>
+          )}
         </div>
 
         {mode === 'delivery' && (
-          <div className="map-modal__search">
-            <div className="map-modal__search-row">
+          <div className="px-6 shrink-0">
+            <div className="flex gap-2">
               <input
                 type="text"
-                className={`map-modal__input ${searchError ? 'map-modal__input--error' : ''}`}
+                className={`input flex-1 ${searchError ? 'border-[#c0392b]' : ''}`}
                 placeholder="Введите адрес (например: Ленина 5)"
                 value={addressText}
                 onChange={(e) => {
@@ -240,26 +236,31 @@ function MapModal({
               />
               <button
                 type="button"
-                className="map-modal__search-btn"
+                className="btn btn-md btn-primary w-11 h-11 p-0 shrink-0"
                 onClick={handleSearchAddress}
                 disabled={isSearching}
                 aria-label="Найти адрес"
               >
-                <Search size={18} />
+                <Search size={28} />
               </button>
             </div>
             {isReverseSearching && !searchError && (
-              <p className="map-modal__hint">Определяем адрес...</p>
+              <p className="mt-2 text-[13px] text-text-muted leading-snug">
+                Определяем адрес...
+              </p>
             )}
             {searchError && (
-              <p className="map-modal__error" role="alert">
+              <p
+                className="mt-2 text-[13px] text-[#c0392b] leading-snug"
+                role="alert"
+              >
                 {searchError}
               </p>
             )}
           </div>
         )}
 
-        <div className="map-modal__map">
+        <div className="flex-1 min-h-0 relative overflow-hidden mx-6 rounded-lg border border-border">
           <YMaps query={{ apikey: YMAPS_APIKEY }}>
             <Map
               defaultState={{ center: DEFAULT_CENTER, zoom: DEFAULT_ZOOM }}
@@ -298,19 +299,16 @@ function MapModal({
           </YMaps>
         </div>
 
-        <footer className="map-modal__footer">
+        <footer className="px-6 shrink-0">
           {confirmError && (
-            <p
-              className="map-modal__error map-modal__error--footer"
-              role="alert"
-            >
+            <p className="error-text mb-3" role="alert">
               {confirmError}
             </p>
           )}
-          <div className="map-modal__footer-actions">
+          <div className="flex gap-3 justify-end">
             <button
               type="button"
-              className="map-modal__btn map-modal__btn--ghost"
+              className="btn btn-md btn-outline"
               onClick={onClose}
             >
               Отмена
@@ -318,7 +316,7 @@ function MapModal({
             {mode === 'delivery' && (
               <button
                 type="button"
-                className="map-modal__btn map-modal__btn--primary"
+                className="btn btn-md btn-primary"
                 onClick={handleDeliveryConfirm}
               >
                 Подтвердить адрес

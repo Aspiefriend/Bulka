@@ -1,6 +1,8 @@
 import { createContext, useContext, useState, useEffect } from 'react';
 import { api } from '../api/client';
 import { useAuth } from './AuthContext';
+import { collection, query, orderBy, onSnapshot } from 'firebase/firestore';
+import { db } from '../firebaseConfig';
 
 const CartContext = createContext(null);
 
@@ -26,47 +28,50 @@ export function CartProvider({ children }) {
       return;
     }
 
-    setLoading(true);
-    setError(null);
-
     if (guestCart.length > 0) {
       const itemsToMerge = guestCart.map((item) => ({
-        id_product: item.id_product,
+        productId: item.productId,
         quantity: item.quantity,
       }));
 
       api
         .post('/cart/merge', { items: itemsToMerge })
-        .then((res) => {
+        .then(() => {
           localStorage.removeItem('guest_cart');
-          setCart(res.data);
-          if (res.warning) {
-            setError(res.warning);
-          }
         })
         .catch((err) => {
           setError(
-            `Не удалось синхронизировать корзину. Ошибка сервера: ${err.message}`
+            `Не удалось синхронизировать корзину. Ошибка: ${err.message}`
           );
-        })
-        .finally(() => setLoading(false));
-    } else {
-      api
-        .get('/cart')
-        .then((res) => setCart(res.data))
-        .catch((err) => setError(err.message))
-        .finally(() => setLoading(false));
+        });
     }
 
-    setLoading(false);
+    setLoading(true);
+    const cartRef = collection(db, 'users', user.uid, 'cart');
+    const q = query(cartRef, orderBy('createdAt', 'asc'));
+
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        const items = snapshot.docs.map((doc) => ({
+          id: doc.id,
+          ...doc.data(),
+        }));
+        setCart(items);
+        setLoading(false);
+      },
+      (err) => {
+        console.error(err);
+        setError('Ошибка загрузки корзины');
+        setLoading(false);
+      }
+    );
+
+    return () => unsubscribe();
   }, [user]);
 
   function startPending(id) {
-    setPendingIds((prev) => {
-      const next = new Set(prev);
-      next.add(id);
-      return next;
-    });
+    setPendingIds((prev) => new Set(prev).add(id));
   }
 
   function stopPending(id) {
@@ -77,19 +82,22 @@ export function CartProvider({ children }) {
     });
   }
 
-  async function addToCart(id_product, productData) {
+  async function addToCart(productId, productData) {
     if (!user) {
       setCart((prev) => {
-        const existing = prev.find((item) => item.id_product === id_product);
+        const existing = prev.find((item) => item.productId === productId);
         let newCart;
         if (existing) {
           newCart = prev.map((item) =>
-            item.id_product === id_product
+            item.productId === productId
               ? { ...item, quantity: item.quantity + 1 }
               : item
           );
         } else {
-          newCart = [...prev, { ...productData, quantity: 1 }];
+          newCart = [
+            ...prev,
+            { productId, ...productData, quantity: 1, createdAt: new Date() },
+          ];
         }
         localStorage.setItem('guest_cart', JSON.stringify(newCart));
         return newCart;
@@ -97,81 +105,66 @@ export function CartProvider({ children }) {
       return;
     }
 
-    startPending(id_product);
+    startPending(productId);
     setError(null);
     try {
-      const res = await api.post('/cart', { id_product });
-      const newItem = res.data;
-      setCart((prev) => {
-        const existing = prev.find((item) => item.id_product === id_product);
-        if (existing) {
-          return prev.map((item) =>
-            item.id_product === id_product ? newItem : item
-          );
-        }
-        return [...prev, newItem];
-      });
+      await api.post('/cart', { productId });
     } catch (err) {
       setError(err.message);
     } finally {
-      stopPending(id_product);
+      stopPending(productId);
     }
   }
 
-  async function updateQuantity(id_product, quantity) {
+  async function updateQuantity(productId, quantity) {
     if (!user) {
       setCart((prev) => {
         const newCart = prev.map((item) =>
-          item.id_product === id_product ? { ...item, quantity } : item
+          item.productId === productId ? { ...item, quantity } : item
         );
         localStorage.setItem('guest_cart', JSON.stringify(newCart));
         return newCart;
       });
       return;
     }
-    startPending(id_product);
+
+    startPending(productId);
     setError(null);
-
     try {
-      const res = await api.patch(`/cart/${id_product}`, { quantity });
-      const updatedItem = res.data;
-
-      setCart((prev) =>
-        prev.map((item) =>
-          item.id_product === id_product ? updatedItem : item
-        )
-      );
+      await api.patch(`/cart/${productId}`, { quantity });
     } catch (err) {
       setError(err.message);
     } finally {
-      stopPending(id_product);
+      stopPending(productId);
     }
   }
 
-  async function removeFromCart(id_product) {
+  async function removeFromCart(productId) {
     if (!user) {
       setCart((prev) => {
-        const newCart = prev.filter((item) => item.id_product !== id_product);
+        const newCart = prev.filter((item) => item.productId !== productId);
         localStorage.setItem('guest_cart', JSON.stringify(newCart));
         return newCart;
       });
       return;
     }
-    startPending(id_product);
-    setError(null);
 
+    startPending(productId);
+    setError(null);
     try {
-      await api.delete(`/cart/${id_product}`);
-      setCart((prev) => prev.filter((item) => item.id_product !== id_product));
+      await api.delete(`/cart/${productId}`);
     } catch (err) {
       setError(err.message);
     } finally {
-      stopPending(id_product);
+      stopPending(productId);
     }
   }
 
   function clearCart() {
     setCart([]);
+    if (!user) {
+      localStorage.removeItem('guest_cart');
+    }
   }
 
   function clearError() {

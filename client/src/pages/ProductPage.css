@@ -1,4 +1,6 @@
-.product-page {
+@reference "../index.css";
+
+/* .product-page {
   display: flex;
   flex-direction: column;
   gap: 24px;
@@ -20,7 +22,6 @@
   color: var(--color-primary);
 }
 
-/* --- Блок товара --- */
 .product {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -142,7 +143,6 @@
   line-height: 1;
 }
 
-/* --- Блок отзывов --- */
 .product-reviews {
   margin-top: 40px;
   padding-top: 40px;
@@ -173,7 +173,6 @@
   font-size: 14px;
 }
 
-/* Тулбар (фильтры и сортировка) */
 .product-reviews__toolbar {
   display: flex;
   justify-content: space-between;
@@ -225,7 +224,6 @@
   font-family: inherit;
 }
 
-/* Список отзывов */
 .product-reviews__list {
   display: flex;
   flex-direction: column;
@@ -271,7 +269,6 @@
   color: var(--color-text);
 }
 
-/* Кнопка "Показать еще" */
 .product-reviews__more-btn {
   display: block;
   margin: 0 auto 32px;
@@ -292,7 +289,6 @@
   color: white;
 }
 
-/* Форма добавления отзыва */
 .product-reviews__form {
   background: var(--color-surface);
   padding: 24px;
@@ -412,35 +408,4 @@
 .product__favorite-btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
-}
-
-/* --- Адаптив --- */
-@media (max-width: 768px) {
-  .product {
-    grid-template-columns: 1fr;
-    gap: 32px;
-  }
-
-  .product__image {
-    font-size: 80px;
-  }
-
-  .product__name {
-    font-size: 24px;
-  }
-
-  .product__price {
-    font-size: 28px;
-  }
-
-  .product-reviews__toolbar {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .product-reviews__header {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 8px;
-  }
-}
+} */
