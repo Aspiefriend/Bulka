@@ -100,7 +100,7 @@ function CheckoutPage() {
         return;
       }
 
-      navigate(`/orders/${id_order}`);
+      navigate(`/orders/${orderId}`);
     } catch (err) {
       setError(err.message);
     } finally {

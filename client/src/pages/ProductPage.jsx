@@ -256,7 +256,7 @@ function ProductPage() {
               alt={product.name}
               width="350"
               height="350"
-              fetchpriority="high"
+              fetchPriority="high"
               className="w-full h-full max-w-[350px] max-h-[350px] object-contain"
             />
           </div>
