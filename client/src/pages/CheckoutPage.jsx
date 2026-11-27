@@ -90,7 +90,7 @@ function CheckoutPage() {
       console.log(payload);
 
       const res = await api.post('/orders', payload);
-      const id_order = res.data.orderId;
+      const orderId = res.data.orderId;
 
       clearCart();
 

@@ -1,5 +1,4 @@
 import { createContext, useContext, useState, useEffect } from 'react';
-import { api } from '../api/client';
 import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
@@ -9,7 +8,13 @@ import {
   GoogleAuthProvider,
   signInWithPopup,
 } from 'firebase/auth';
-import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
+import {
+  doc,
+  getDoc,
+  updateDoc,
+  setDoc,
+  serverTimestamp,
+} from 'firebase/firestore';
 import { auth, db } from '../firebaseConfig';
 
 const AuthContext = createContext(null);
@@ -213,9 +218,6 @@ export function AuthProvider({ children }) {
 
   async function logout() {
     await signOut(auth);
-    try {
-      await api.post('/auth/logout');
-    } catch (e) {}
     setUser(null);
   }
 
