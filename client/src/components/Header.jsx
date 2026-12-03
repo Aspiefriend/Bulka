@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { ShoppingCart, Package, Heart } from 'lucide-react';
+import { ShoppingCart, Package, Heart, User } from 'lucide-react'; // <-- Добавили User
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import './Header.css';
@@ -36,6 +36,14 @@ function Header() {
           >
             Пекарни
           </Link>
+          {!loading && user?.is_admin && (
+            <Link
+              to="/admin"
+              className="text-text-muted font-medium text-[15px] transition-colors hover:text-primary"
+            >
+              Админка
+            </Link>
+          )}
         </nav>
 
         <div className="flex items-center gap-3">
@@ -78,9 +86,27 @@ function Header() {
             ) : user ? (
               <Link
                 to="/profile"
-                className="text-text font-medium transition-colors hover:text-primary"
+                className="flex items-center gap-2.5 text-text font-medium transition-colors group ml-2"
               >
-                {user.name}
+                <div className="relative w-8 h-8 shrink-0">
+                  <img
+                    src={`${user.avatarUrl}?v=${user.avatarUpdatedAt || ''}`}
+                    alt={user.name}
+                    className={`w-full h-full rounded-full object-cover border border-border group-hover:border-primary transition-colors ${user.avatarUrl ? 'block' : 'hidden'}`}
+                    onError={(e) => {
+                      e.target.style.display = 'none';
+                      e.target.nextSibling.style.display = 'flex';
+                    }}
+                  />
+                  <div
+                    className={`w-full h-full rounded-full bg-primary-light text-primary items-center justify-center border border-border group-hover:border-primary transition-colors absolute inset-0 ${user.avatarUrl ? 'hidden' : 'flex'}`}
+                  >
+                    <User size={16} />
+                  </div>
+                </div>
+                <span className="group-hover:text-primary transition-colors hidden sm:block">
+                  {user.name}
+                </span>
               </Link>
             ) : (
               <Link to="/login" className="btn btn-md btn-primary">

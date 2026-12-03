@@ -2,7 +2,6 @@ require("dotenv").config();
 const path = require("path");
 const express = require("express");
 const cors = require("cors");
-
 const app = express();
 const PORT = process.env.PORT || 3000;
 const isProd = process.env.NODE_ENV === "production";
@@ -30,7 +29,8 @@ const paymentsRoutes = require("./routes/payments");
 // const bakeriesRoutes = require("./routes/bakeries");
 const reviewsRoutes = require("./routes/reviews");
 const favoritesRoutes = require("./routes/favorites");
-// const adminRoutes = require("./routes/admin");
+const adminRoutes = require("./routes/admin");
+const userRoutes = require("./routes/users");
 // app.use("/api/categories", categoriesRoutes);
 // app.use("/api/products", productsRoutes);
 app.use("/api/cart", cartRoutes);
@@ -39,7 +39,8 @@ app.use("/api/orders", orderRoutes);
 app.use("/api/payments", paymentsRoutes);
 app.use("/api/reviews", reviewsRoutes);
 app.use("/api/favorites", favoritesRoutes);
-// app.use("/api/admin", adminRoutes);
+app.use("/api/admin", adminRoutes);
+app.use("/api/users", userRoutes);
 
 if (!isProd) {
   app.get("/", (req, res) => {
@@ -82,3 +83,5 @@ app.use((err, req, res, _next) => {
 app.listen(PORT, () => {
   console.log(`[server] listening on http://localhost:${PORT}`);
 });
+
+require("./cron");

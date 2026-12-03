@@ -7,9 +7,26 @@ const YMAPS_APIKEY = import.meta.env.VITE_YMAPS_APIKEY;
 
 const DEFAULT_CENTER = [55.030199, 82.92043];
 const DEFAULT_ZOOM = 12;
+const CITY_BOUNDS = {
+  minLat: 54.75,
+  maxLat: 55.22,
+  minLng: 82.62,
+  maxLng: 83.25,
+};
+
+function isPointInCity(coords) {
+  const [lat, lng] = coords;
+  return (
+    lat >= CITY_BOUNDS.minLat &&
+    lat <= CITY_BOUNDS.maxLat &&
+    lng >= CITY_BOUNDS.minLng &&
+    lng <= CITY_BOUNDS.maxLng
+  );
+}
+
 const DELIVERY_BOUNDS = [
-  [54.5, 82.0],
-  [56.0, 84.0],
+  [CITY_BOUNDS.minLat, CITY_BOUNDS.minLng],
+  [CITY_BOUNDS.maxLat, CITY_BOUNDS.maxLng],
 ];
 
 function MapModal({
@@ -112,6 +129,15 @@ function MapModal({
         setSearchError('Адрес не найден. Уточните запрос.');
         return;
       }
+      if (!isPointInCity(result.coords)) {
+        setSearchError('Мы доставляем только по Новосибирску. Уточните адрес.');
+        if (mapRef.current) {
+          mapRef.current.setCenter(DEFAULT_CENTER, DEFAULT_ZOOM, {
+            duration: 300,
+          });
+        }
+        return;
+      }
       setSelectedCoords(result.coords);
       setAddressText(result.address || query);
       if (mapRef.current) {
@@ -206,14 +232,14 @@ function MapModal({
           {mode === 'pickup' ? (
             <button
               type="button"
-              className={`px-4.5 py-2.5 bg-transparent border-none border-b-2 -mb-px text-[15px] font-medium cursor-pointer transition-colors 'text-primary border-primary'`}
+              className="px-4.5 py-2.5 bg-transparent border-none border-b-2 -mb-px text-[15px] font-medium cursor-pointer transition-colors text-primary border-primary"
             >
               Самовывоз
             </button>
           ) : (
             <button
               type="button"
-              className={`px-4.5 py-2.5 bg-transparent border-none border-b-2 -mb-px text-[15px] font-medium cursor-pointer transition-colors 'text-primary border-primary'`}
+              className="px-4.5 py-2.5 bg-transparent border-none border-b-2 -mb-px text-[15px] font-medium cursor-pointer transition-colors text-primary border-primary"
             >
               Доставка
             </button>
@@ -222,10 +248,10 @@ function MapModal({
 
         {mode === 'delivery' && (
           <div className="px-6 shrink-0">
-            <div className="flex gap-2">
+            <div className="flex gap-2 items-stretch">
               <input
                 type="text"
-                className={`input flex-1 ${searchError ? 'border-[#c0392b]' : ''}`}
+                className={` address-input input flex-1 ${searchError ? 'border-[#c0392b]' : ''}`}
                 placeholder="Введите адрес (например: Ленина 5)"
                 value={addressText}
                 onChange={(e) => {
@@ -236,12 +262,12 @@ function MapModal({
               />
               <button
                 type="button"
-                className="btn btn-md btn-primary w-11 h-11 p-0 shrink-0"
+                className="btn btn-md btn-primary btn-search w-11 h-11"
                 onClick={handleSearchAddress}
                 disabled={isSearching}
                 aria-label="Найти адрес"
               >
-                <Search size={28} />
+                <Search size={20} />
               </button>
             </div>
             {isReverseSearching && !searchError && (

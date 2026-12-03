@@ -1,6 +1,5 @@
 const express = require("express");
 const router = express.Router();
-const admin = require("firebase-admin");
 const { db, FieldValue } = require("../db/firestore");
 const authMiddleware = require("../middleware/auth");
 
@@ -11,15 +10,12 @@ router.post("/", authMiddleware, async (req, res) => {
 
     if (!productId) {
       return res.status(400).json({
-        error: { message: "productId is required", code: "VALIDATION" },
+        error: { message: "productId обязателен", code: "VALIDATION" },
       });
     }
     if (!rating || rating < 1 || rating > 5) {
       return res.status(400).json({
-        error: {
-          message: "Rating must be between 1 and 5",
-          code: "VALIDATION",
-        },
+        error: { message: "Рейтинг должен быть от 1 до 5", code: "VALIDATION" },
       });
     }
 
@@ -58,31 +54,37 @@ router.post("/", authMiddleware, async (req, res) => {
     const userDoc = await db.collection("users").doc(uid).get();
     const userName = userDoc.exists ? userDoc.data().name : "Пользователь";
 
-    const reviewRef = db
-      .collection("products")
-      .doc(String(productId))
+    const existingSnapshot = await db
       .collection("reviews")
-      .doc(uid);
-    const existingReview = await reviewRef.get();
+      .where("userId", "==", uid)
+      .where("productId", "==", String(productId))
+      .limit(1)
+      .get();
 
-    if (existingReview.exists) {
-      await reviewRef.update({
+    if (!existingSnapshot.empty) {
+      const docRef = existingSnapshot.docs[0].ref;
+      await docRef.update({
         rating: Number(rating),
         text: text || "",
         updatedAt: FieldValue.serverTimestamp(),
       });
-      return res.json({ data: { message: "Review updated" } });
+      return res.json({ data: { message: "Review updated", id: docRef.id } });
     }
 
-    await reviewRef.set({
+    const newReview = {
       userId: uid,
       userName,
+      productId: String(productId),
       rating: Number(rating),
       text: text || "",
       createdAt: FieldValue.serverTimestamp(),
-    });
+    };
 
-    res.status(201).json({ data: { message: "Review created" } });
+    const docRef = await db.collection("reviews").add(newReview);
+
+    res
+      .status(201)
+      .json({ data: { message: "Review created", id: docRef.id } });
   } catch (err) {
     console.error("[reviews] POST /", err);
     res
@@ -91,4 +93,37 @@ router.post("/", authMiddleware, async (req, res) => {
   }
 });
 
+router.delete("/:reviewId", authMiddleware, async (req, res) => {
+  try {
+    const uid = req.user.uid;
+    const { reviewId } = req.params;
+
+    const reviewRef = db.collection("reviews").doc(reviewId);
+    const reviewDoc = await reviewRef.get();
+
+    if (!reviewDoc.exists) {
+      return res.status(404).json({
+        error: { message: "Отзыв не найден", code: "NOT_FOUND" },
+      });
+    }
+
+    if (
+      reviewDoc.data().userId !== uid &&
+      reviewDoc.data().is_admin === false
+    ) {
+      return res.status(403).json({
+        error: { message: "Это не ваш отзыв", code: "FORBIDDEN" },
+      });
+    }
+
+    await reviewRef.delete();
+
+    res.json({ data: { message: "Review deleted", id: reviewId } });
+  } catch (err) {
+    console.error("[reviews] DELETE /:reviewId", err);
+    res
+      .status(500)
+      .json({ error: { message: "Internal server error", code: "INTERNAL" } });
+  }
+});
 module.exports = router;

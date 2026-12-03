@@ -1,7 +1,7 @@
 import {
   Admin,
   Resource,
-  List,
+  InfiniteList,
   Datagrid,
   TextField,
   NumberField,
@@ -17,33 +17,90 @@ import {
   useInput,
   useGetList,
   NumberInput,
+  FunctionField,
+  Labeled,
 } from 'react-admin';
-import simpleRestProvider from 'ra-data-simple-rest';
 import { useAuth } from '../context/AuthContext';
 import { Navigate } from 'react-router-dom';
 import './AdminPage.css';
 import * as LucideIcons from 'lucide-react';
 import { HelpCircle } from 'lucide-react';
+import { getAuth } from 'firebase/auth';
 
-const httpClient = (url, options = {}) => {
-  const token = localStorage.getItem('token');
+import { formatDateTime, formatTime } from '../utils/format';
 
+const httpClient = async (url, options = {}) => {
+  const auth = getAuth();
+  const token = auth.currentUser ? await auth.currentUser.getIdToken() : null;
   const headers = {
     Accept: 'application/json',
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...options.headers,
   };
-
   return fetchUtils.fetchJson(url, { ...options, headers });
 };
 
-const dataProvider = simpleRestProvider(
-  'http://localhost:3000/api',
-  httpClient
-);
+const apiUrl = '/api';
+const cursorCache = new Map();
+
+const dataProvider = {
+  getList: async (resource, params) => {
+    const { page, perPage } = params.pagination;
+    const { field, order } = params.sort;
+    const filter = params.filter || {};
+    const cacheKey = `${resource}_${field}_${order}_${JSON.stringify(filter)}_${perPage}`;
+    if (!cursorCache.has(cacheKey)) cursorCache.set(cacheKey, []);
+    const cursors = cursorCache.get(cacheKey);
+
+    let cursor = null;
+    if (page > 1 && cursors[page - 2]) cursor = cursors[page - 2];
+
+    const query = {
+      perPage,
+      sortBy: field,
+      sortDir: order.toLowerCase(),
+      ...(cursor ? { cursor: JSON.stringify(cursor) } : {}),
+    };
+
+    const url = `${apiUrl}/${resource}?${new URLSearchParams(query)}`;
+    const response = await httpClient(url);
+    const data = response.json.data;
+
+    if (data.length > 0) {
+      const lastDoc = data[data.length - 1];
+      cursors[page - 1] = { id: lastDoc.id };
+    }
+
+    return { data: data, pageInfo: response.json.pageInfo };
+  },
+  getOne: async (resource, params) => {
+    const { json } = await httpClient(`${apiUrl}/${resource}/${params.id}`);
+    return { data: json };
+  },
+  update: async (resource, params) => {
+    const { json } = await httpClient(`${apiUrl}/${resource}/${params.id}`, {
+      method: 'PUT',
+      body: JSON.stringify(params.data),
+    });
+    return { data: json };
+  },
+  create: async (resource, params) => {
+    const { json } = await httpClient(`${apiUrl}/${resource}`, {
+      method: 'POST',
+      body: JSON.stringify(params.data),
+    });
+    return { data: json };
+  },
+  delete: async (resource, params) => {
+    const { json } = await httpClient(`${apiUrl}/${resource}/${params.id}`, {
+      method: 'DELETE',
+    });
+    return { data: json };
+  },
+};
 
 const OrderList = () => (
-  <List>
+  <InfiniteList sort={{ field: 'createdAt', order: 'DESC' }}>
     <Datagrid rowClick="edit">
       <TextField source="id" label="№" />
       <TextField source="user_name" label="Клиент" />
@@ -52,7 +109,10 @@ const OrderList = () => (
         label="Сумма"
         options={{ style: 'currency', currency: 'RUB' }}
       />
-      <TextField source="createdAt" label="Дата" />
+      <FunctionField
+        label="Дата"
+        render={(record) => formatDateTime(record.createdAt)}
+      />
       <SelectField
         source="status"
         label="Статус"
@@ -66,7 +126,7 @@ const OrderList = () => (
         ]}
       />
     </Datagrid>
-  </List>
+  </InfiniteList>
 );
 
 const OrderEdit = () => (
@@ -93,28 +153,22 @@ const OrderEdit = () => (
 const IconInput = (props) => {
   const { field } = useInput(props);
   const iconName = field.value;
-
   const formattedName = iconName
     ? iconName
         .split('-')
         .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
         .join('')
     : '';
-
   const IconComponent = LucideIcons[formattedName] || HelpCircle;
   const isValid = !!LucideIcons[formattedName];
+
   const validateIcon = (value) => {
     if (!value) return undefined;
-
-    const formattedName = value
+    const formatted = value
       .split('-')
       .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
       .join('');
-
-    if (!LucideIcons[formattedName]) {
-      return 'Такой иконки нет в библиотеке Lucide';
-    }
-
+    if (!LucideIcons[formatted]) return 'Такой иконки нет в библиотеке Lucide';
     return undefined;
   };
 
@@ -127,19 +181,14 @@ const IconInput = (props) => {
           validate={validateIcon}
           helperText={
             iconName && !isValid
-              ? 'Такой иконки нет в Lucide (проверьте название lucide.dev)'
+              ? 'Такой иконки нет в Lucide'
               : 'Например: bread, coffee, cake'
           }
         />
       </div>
-
       {iconName && (
         <div
-          className={`flex items-center justify-center w-14 h-14 mt-1 rounded-lg border-2 shrink-0 transition-all ${
-            isValid
-              ? 'border-primary bg-primary-light text-primary'
-              : 'border-[#c0392b] bg-[#fdecea] text-[#c0392b]'
-          }`}
+          className={`flex items-center justify-center w-14 h-14 mt-1 rounded-lg border-2 shrink-0 ${isValid ? 'border-primary bg-primary-light text-primary' : 'border-[#c0392b] bg-[#fdecea] text-[#c0392b]'}`}
         >
           <IconComponent size={28} />
         </div>
@@ -147,15 +196,16 @@ const IconInput = (props) => {
     </div>
   );
 };
+
 const CategoryList = () => (
-  <List>
+  <InfiniteList sort={{ field: 'sort_order', order: 'ASC' }}>
     <Datagrid rowClick="edit">
       <TextField source="id" label="ID" />
       <TextField source="name" label="Название" />
       <TextField source="icon" label="Иконка (Lucide)" />
       <BooleanField source="is_active" label="Активна" />
     </Datagrid>
-  </List>
+  </InfiniteList>
 );
 
 const CategoryEdit = () => (
@@ -163,10 +213,7 @@ const CategoryEdit = () => (
     <SimpleForm>
       <TextInput source="name" label="Название" fullWidth />
       <IconInput source="icon" label="Иконка (Lucide)" />
-      <BooleanInput
-        source="is_active"
-        label="Категория активна (видна на сайте)"
-      />
+      <BooleanInput source="is_active" label="Категория активна" />
     </SimpleForm>
   </Edit>
 );
@@ -184,23 +231,18 @@ const CategoryCreate = () => (
     </SimpleForm>
   </Create>
 );
+
 const CategorySelectInput = (props) => {
   const { data: categories, isLoading } = useGetList('admin/categories', {
     pagination: { page: 1, perPage: 100 },
   });
-
   if (isLoading) return <span>Загрузка категорий...</span>;
-
-  const choices = categories.map((cat) => ({
-    id: cat.id,
-    name: cat.name,
-  }));
-
+  const choices = categories.map((cat) => ({ id: cat.id, name: cat.name }));
   return <SelectInput {...props} choices={choices} emptyText="Без категории" />;
 };
 
 const ProductList = () => (
-  <List>
+  <InfiniteList sort={{ field: 'sort_order', order: 'ASC' }}>
     <Datagrid rowClick="edit">
       <TextField source="id" label="ID" />
       <TextField source="name" label="Название" />
@@ -212,7 +254,7 @@ const ProductList = () => (
       <TextField source="category_name" label="Категория" />
       <BooleanField source="is_active" label="Активен" />
     </Datagrid>
-  </List>
+  </InfiniteList>
 );
 
 const ProductEdit = () => (
@@ -223,7 +265,7 @@ const ProductEdit = () => (
       <CategorySelectInput source="id_category" label="Категория" />
       <TextInput source="description" label="Описание" multiline fullWidth />
       <TextInput source="icon" label="Путь к картинке" fullWidth />
-      <BooleanInput source="is_active" label="Товар активен (виден на сайте)" />
+      <BooleanInput source="is_active" label="Товар активен" />
     </SimpleForm>
   </Edit>
 );
@@ -246,7 +288,7 @@ const ProductCreate = () => (
 );
 
 const BakeryList = () => (
-  <List>
+  <InfiniteList sort={{ field: 'sort_order', order: 'ASC' }}>
     <Datagrid rowClick="edit">
       <TextField source="id" label="ID" />
       <TextField source="name" label="Название" />
@@ -254,7 +296,7 @@ const BakeryList = () => (
       <TextField source="phone" label="Телефон" />
       <BooleanField source="is_active" label="Активна" />
     </Datagrid>
-  </List>
+  </InfiniteList>
 );
 
 const BakeryEdit = () => (
@@ -264,10 +306,18 @@ const BakeryEdit = () => (
       <TextInput source="address" label="Адрес" fullWidth />
       <TextInput source="phone" label="Телефон" fullWidth />
       <TextInput source="work_hours" label="Часы работы" fullWidth />
-      <BooleanInput
-        source="is_active"
-        label="Пекарня активна (видна на сайте)"
+      <NumberInput
+        source="latitude"
+        label="Широта (latitude)"
+        step={0.000001}
       />
+      <NumberInput
+        source="longitude"
+        label="Долгота (longitude)"
+        step={0.000001}
+      />
+      <TextInput source="photo" label="Путь к фото" fullWidth />
+      <BooleanInput source="is_active" label="Пекарня активна" />
     </SimpleForm>
   </Edit>
 );
@@ -279,6 +329,17 @@ const BakeryCreate = () => (
       <TextInput source="address" label="Адрес" fullWidth />
       <TextInput source="phone" label="Телефон" fullWidth />
       <TextInput source="work_hours" label="Часы работы" fullWidth />
+      <NumberInput
+        source="latitude"
+        label="Широта (latitude)"
+        step={0.000001}
+      />
+      <NumberInput
+        source="longitude"
+        label="Долгота (longitude)"
+        step={0.000001}
+      />
+      <TextInput source="photo" label="Путь к фото" fullWidth />
       <BooleanInput
         source="is_active"
         label="Пекарня активна"
@@ -289,67 +350,121 @@ const BakeryCreate = () => (
 );
 
 const UserList = () => (
-  <List>
+  <InfiniteList sort={{ field: 'created_at', order: 'DESC' }}>
     <Datagrid rowClick="edit">
       <TextField source="id" label="ID" />
       <TextField source="name" label="Имя" />
       <TextField source="email" label="Email" />
       <BooleanField source="is_admin" label="Админ" />
       <BooleanField source="is_active" label="Активен" />
+      <FunctionField
+        label="Аватар"
+        render={(record) =>
+          record.avatarUrl ? (
+            <img
+              src={`${record.avatarUrl}?v=${record.avatarUpdatedAt || 0}`}
+              alt={record.name}
+              style={{
+                width: 40,
+                height: 40,
+                borderRadius: '50%',
+                objectFit: 'cover',
+              }}
+            />
+          ) : (
+            <span>—</span>
+          )
+        }
+      />
     </Datagrid>
-  </List>
+  </InfiniteList>
 );
 
+const AvatarField = ({ record }) =>
+  record?.avatarUrl ? (
+    <img
+      src={`${record.avatarUrl}?v=${record.avatarUpdatedAt || Date.now()}`}
+      alt=""
+      style={{ width: 64, height: 64, borderRadius: '50%', objectFit: 'cover' }}
+    />
+  ) : (
+    <span>—</span>
+  );
+
 const UserEdit = () => (
-  <Edit>
+  <Edit
+    transform={(data) => {
+      const { removeAvatar, avatarUpdatedAt, avatarUrl, ...rest } = data;
+      return { ...rest, removeAvatar: removeAvatar || false };
+    }}
+  >
     <SimpleForm>
       <TextInput source="email" label="Email" disabled fullWidth />
       <TextInput source="name" label="Имя" fullWidth />
       <BooleanInput source="is_admin" label="Права администратора" />
+      <BooleanInput source="is_active" label="Аккаунт активен" />
+      <Labeled label="Текущий аватар">
+        <AvatarField />
+      </Labeled>
       <BooleanInput
-        source="is_active"
-        label="Аккаунт активен (может входить)"
+        source="removeAvatar"
+        label="Удалить аватар"
+        initialValue={false}
       />
     </SimpleForm>
   </Edit>
 );
 
+const ReviewList = () => (
+  <InfiniteList sort={{ field: 'createdAt', order: 'DESC' }}>
+    <Datagrid rowClick="edit">
+      <TextField source="id" label="ID" />
+      <TextField source="userName" label="Пользователь" />
+      <TextField source="productName" label="Товар" />
+      <NumberField source="rating" label="Оценка" />
+      <TextField source="text" label="Текст" />
+      <FunctionField
+        label="Дата"
+        render={(record) => formatDateTime(record.createdAt)}
+      />
+    </Datagrid>
+  </InfiniteList>
+);
 function AdminPage() {
   const { user, loading } = useAuth();
-  console.log(user);
+
   if (loading) return <p className="admin__loading">Загрузка.....</p>;
 
-  if (!user || user.is_admin !== 1) {
-    return <Navigate to="/" replace />;
-  }
+  if (!user || !user.is_admin) return <Navigate to="/" replace />;
 
   return (
     <>
-    <meta name="robots" content="noindex" />
-    <div className="admin-page">
-      <Admin dataProvider={dataProvider} basename="/admin">
-        <Resource name="admin/orders" list={OrderList} edit={OrderEdit} />
-        <Resource
-          name="admin/categories"
-          list={CategoryList}
-          edit={CategoryEdit}
-          create={CategoryCreate}
-        />
-        <Resource
-          name="admin/products"
-          list={ProductList}
-          edit={ProductEdit}
-          create={ProductCreate}
-        />
-        <Resource
-          name="admin/bakeries"
-          list={BakeryList}
-          edit={BakeryEdit}
-          create={BakeryCreate}
-        />
-        <Resource name="admin/users" list={UserList} edit={UserEdit} />
-      </Admin>
-    </div>
+      <meta name="robots" content="noindex" />
+      <div className="admin-page">
+        <Admin dataProvider={dataProvider} basename="/admin">
+          <Resource name="admin/orders" list={OrderList} edit={OrderEdit} />
+          <Resource
+            name="admin/categories"
+            list={CategoryList}
+            edit={CategoryEdit}
+            create={CategoryCreate}
+          />
+          <Resource name="admin/reviews" list={ReviewList} />
+          <Resource
+            name="admin/products"
+            list={ProductList}
+            edit={ProductEdit}
+            create={ProductCreate}
+          />
+          <Resource
+            name="admin/bakeries"
+            list={BakeryList}
+            edit={BakeryEdit}
+            create={BakeryCreate}
+          />
+          <Resource name="admin/users" list={UserList} edit={UserEdit} />
+        </Admin>
+      </div>
     </>
   );
 }

@@ -1,12 +1,22 @@
 import { useParams, Link } from 'react-router-dom';
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Minus, Plus, Star, Heart } from 'lucide-react';
+import {
+  ArrowLeft,
+  Minus,
+  Plus,
+  Star,
+  Heart,
+  User,
+  Trash2,
+  ChevronDown,
+} from 'lucide-react';
 import { api } from '../api/client';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { useFavorites } from '../context/FavoritesContext';
 import { db } from '../firebaseConfig';
 import './ProductPage.css';
+
 import {
   collection,
   query,
@@ -64,7 +74,8 @@ function ProductPage() {
   const [reviewText, setReviewText] = useState('');
   const [reviewError, setReviewError] = useState(null);
   const [submittingReview, setSubmittingReview] = useState(false);
-
+  const [deletingReviewId, setDeletingReviewId] = useState(null);
+  const [deleteError, setDeleteError] = useState(null);
   const {
     cart,
     loading: cartLoading,
@@ -87,6 +98,8 @@ function ProductPage() {
   const cartItem = cart.find((item) => item.productId === product?.productId);
   const quantity = cartItem ? cartItem.quantity : 0;
   const isPending = pendingIds.has(product?.productId);
+  const myReview = reviews.find((r) => r.userId === user?.uid) || null;
+  const hasReview = Boolean(myReview);
 
   useEffect(() => {
     setLoading(true);
@@ -104,14 +117,18 @@ function ProductPage() {
     setReviewsError(null);
 
     try {
-      const reviewsRef = collection(db, 'products', String(id), 'reviews');
-      const orderDirection = sortBy === 'newest' ? 'desc' : 'asc';
+      const reviewsRef = collection(db, 'reviews');
 
-      const constraints = [orderBy('createdAt', orderDirection), limit(5)];
+      const constraints = [where('productId', '==', String(id))];
 
       if (filterRating > 0) {
-        constraints.unshift(where('rating', '==', filterRating));
+        constraints.push(where('rating', '==', filterRating));
       }
+
+      const orderDirection = sortBy === 'newest' ? 'desc' : 'asc';
+      constraints.push(orderBy('createdAt', orderDirection));
+
+      constraints.push(limit(5));
 
       if (!isFirstLoad && lastVisible) {
         constraints.push(startAfter(lastVisible));
@@ -157,6 +174,18 @@ function ProductPage() {
     if (quantity <= 1) removeFromCart(product.productId);
     else updateQuantity(product.productId, quantity - 1);
   }
+  async function handleDeleteReview(reviewId) {
+    setDeleteError(null);
+    setDeletingReviewId(reviewId);
+    try {
+      await api.delete(`/reviews/${reviewId}`);
+      setReviews((prev) => prev.filter((r) => r.id !== reviewId));
+    } catch (err) {
+      setDeleteError(err.message || 'Не удалось удалить отзыв');
+    } finally {
+      setDeletingReviewId(null);
+    }
+  }
 
   async function handleSubmitReview(e) {
     e.preventDefault();
@@ -191,7 +220,7 @@ function ProductPage() {
         <div className="h-5 w-40 bg-gray-200 animate-pulse rounded" />
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-15 items-start">
-          <div className="aspect-square bg-gray-100 border border-border rounded-2xl animate-pulse" />
+          <div className="w-full max-w-[420px] mx-auto aspect-square bg-gray-100 border border-border rounded-2xl animate-pulse" />
 
           <div className="flex flex-col gap-5">
             <div className="flex justify-between items-start gap-4">
@@ -241,7 +270,7 @@ function ProductPage() {
   return (
     <>
       <title>{product.name} - Булка</title>
-      <div className="flex flex-col gap-6 py-5">
+      <div className="max-w-[1200px] w-full mx-auto px-5 py-10 flex flex-col gap-6">
         <Link
           to="/catalog"
           className="inline-flex items-center gap-2 text-text-muted text-sm w-fit transition-colors hover:text-primary"
@@ -249,85 +278,91 @@ function ProductPage() {
           <ArrowLeft size={16} /> Назад к каталогу
         </Link>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-15 items-start">
-          <div className="aspect-square bg-white border border-border rounded-2xl flex items-center justify-center p-8 shadow-sm">
-            <img
-              src={product.icon}
-              alt={product.name}
-              width="350"
-              height="350"
-              fetchPriority="high"
-              className="w-full h-full max-w-[350px] max-h-[350px] object-contain"
-            />
-          </div>
-
-          <div className="flex flex-col gap-5">
-            <div className="flex justify-between items-start gap-4">
-              <h1 className="text-3xl font-bold leading-tight tracking-tight text-text">
-                {product.name}
-              </h1>
-              <button
-                type="button"
-                className={`bg-transparent border border-border rounded-full w-12 h-12 flex items-center justify-center cursor-pointer transition-all shrink-0 mt-1 hover:bg-bg hover:border-text-muted ${favorite ? 'border-[#c0392b] bg-[#fdf2f2]' : ''}`}
-                onClick={() => toggleFavorite(product)}
-                disabled={isFavPending || favLoading}
-                aria-label="Добавить в избранное"
-              >
-                <Heart
-                  size={28}
-                  fill={favorite ? '#c0392b' : 'none'}
-                  color={favorite ? '#c0392b' : 'var(--color-text-muted)'}
-                />
-              </button>
-            </div>
-            <p className="text-base leading-relaxed text-text">
-              {product.full_description}
-            </p>
-            <span className="inline-block px-3 py-1.5 bg-primary-light text-primary rounded-md text-sm font-medium w-fit">
-              {product.category?.name}
-            </span>
-            <div className="text-4xl font-bold text-primary mt-2">
-              {product.price} ₽
+        <div className="bg-surface border border-border rounded-3xl p-6 md:p-10 shadow-sm">
+          <div className="grid grid-cols-1 md:grid-cols-[380px_minmax(0,1fr)] gap-8 items-start">
+            <div className="w-full max-w-[380px] mx-auto aspect-square rounded-2xl overflow-hidden bg-bg flex items-center justify-center">
+              <img
+                src={product.icon}
+                alt={product.name}
+                width="380"
+                height="380"
+                fetchPriority="high"
+                className="w-full h-full object-contain"
+              />
             </div>
 
-            {quantity === 0 ? (
-              <button
-                type="button"
-                className="btn btn-lg btn-primary w-fit"
-                onClick={handleAdd}
-                disabled={cartLoading || isPending}
-              >
-                В корзину
-              </button>
-            ) : (
-              <div className="flex items-center gap-3 bg-primary rounded-lg p-1.5 w-fit">
+            <div className="flex flex-col gap-5 max-w-[560px]">
+              <div className="flex justify-between items-start gap-4">
+                <h1 className="text-3xl font-bold leading-tight tracking-tight text-text">
+                  {product.name}
+                </h1>
                 <button
                   type="button"
-                  className="w-10 h-10 flex items-center justify-center bg-transparent text-white rounded-md transition-colors hover:bg-white/15 disabled:opacity-50"
-                  onClick={handleDecrease}
-                  disabled={cartLoading || isPending}
-                  aria-label="Уменьшить количество"
+                  className={`bg-transparent border border-border rounded-full w-12 h-12 flex items-center justify-center cursor-pointer transition-all shrink-0 mt-1 hover:bg-bg hover:border-text-muted ${favorite ? 'border-[#c0392b] bg-[#fdf2f2]' : ''}`}
+                  onClick={() => toggleFavorite(product)}
+                  disabled={isFavPending || favLoading}
+                  aria-label="Добавить в избранное"
                 >
-                  <Minus size={20} />
-                </button>
-                <span className="min-w-8 text-center text-white text-lg font-semibold leading-none">
-                  {quantity}
-                </span>
-                <button
-                  type="button"
-                  className="w-10 h-10 flex items-center justify-center bg-transparent text-white rounded-md transition-colors hover:bg-white/15 disabled:opacity-50"
-                  onClick={handleIncrease}
-                  disabled={cartLoading || isPending}
-                  aria-label="Увеличить количество"
-                >
-                  <Plus size={20} />
+                  <Heart
+                    size={28}
+                    fill={favorite ? '#c0392b' : 'none'}
+                    color={favorite ? '#c0392b' : 'var(--color-text-muted)'}
+                  />
                 </button>
               </div>
-            )}
+
+              <p className="text-base leading-relaxed text-text max-w-[60ch]">
+                {product.full_description}
+              </p>
+
+              <span className="inline-block px-3 py-1.5 bg-primary-light text-primary rounded-md text-sm font-medium w-fit">
+                {product.category?.name}
+              </span>
+
+              <div className="flex items-center justify-between mt-2">
+                <span className="text-4xl font-bold text-primary">
+                  {product.price} ₽
+                </span>
+                {quantity === 0 ? (
+                  <button
+                    type="button"
+                    className="btn btn-lg btn-primary"
+                    onClick={handleAdd}
+                    disabled={cartLoading || isPending}
+                  >
+                    В корзину
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-3 bg-primary rounded-lg p-1.5">
+                    <button
+                      type="button"
+                      className="w-10 h-10 flex items-center justify-center bg-transparent text-white rounded-md transition-colors hover:bg-white/15 disabled:opacity-50"
+                      onClick={handleDecrease}
+                      disabled={cartLoading || isPending}
+                      aria-label="Уменьшить количество"
+                    >
+                      <Minus size={20} />
+                    </button>
+                    <span className="min-w-8 text-center text-white text-lg font-semibold leading-none">
+                      {quantity}
+                    </span>
+                    <button
+                      type="button"
+                      className="w-10 h-10 flex items-center justify-center bg-transparent text-white rounded-md transition-colors hover:bg-white/15 disabled:opacity-50"
+                      onClick={handleIncrease}
+                      disabled={cartLoading || isPending}
+                      aria-label="Увеличить количество"
+                    >
+                      <Plus size={20} />
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
         </div>
 
-        <section className="mt-10 pt-10 border-t border-border min-h-[500px]">
+        <section className="bg-surface border border-border rounded-3xl p-6 md:p-10 shadow-sm">
           <h2 className="text-2xl mb-6">
             Отзывы{' '}
             <span className="text-text-muted font-normal">
@@ -336,6 +371,7 @@ function ProductPage() {
           </h2>
 
           {reviewsError && <p className="error-text mb-4">{reviewsError}</p>}
+          {deleteError && <p className="error-text mb-4">{deleteError}</p>}
 
           {reviewsLoading && reviews.length === 0 ? (
             <div className="flex flex-col gap-4 mb-6">
@@ -373,14 +409,20 @@ function ProductPage() {
                     ))}
                   </div>
                   {reviews.length > 0 && (
-                    <select
-                      className="p-2 border border-border rounded-lg text-sm bg-surface cursor-pointer outline-none font-inherit"
-                      value={sortBy}
-                      onChange={(e) => setSortBy(e.target.value)}
-                    >
-                      <option value="newest">Сначала новые</option>
-                      <option value="oldest">Сначала старые</option>
-                    </select>
+                    <div className="relative">
+                      <select
+                        className="pt-1.5 pb-2.5 pr-8 pl-2 border border-border rounded-lg text-sm bg-surface cursor-pointer outline-none font-inherit appearance-none"
+                        value={sortBy}
+                        onChange={(e) => setSortBy(e.target.value)}
+                      >
+                        <option value="newest">Сначала новые</option>
+                        <option value="oldest">Сначала старые</option>
+                      </select>
+                      <ChevronDown
+                        size={16}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none"
+                      />
+                    </div>
                   )}
                 </div>
               )}
@@ -400,24 +442,73 @@ function ProductPage() {
                     >
                       <div className="flex justify-between items-center mb-3">
                         <div className="flex items-center gap-3">
-                          <strong>{review.userName}</strong>
-                          <span className="text-[13px] text-text-muted">
-                            {formatDate(review.createdAt)}
-                          </span>
+                          <Link
+                            to={`/user/${review.userId}`}
+                            className="flex items-center gap-3 group"
+                          >
+                            <div className="relative w-10 h-10 shrink-0">
+                              <img
+                                src={`https://storage.yandexcloud.net/bulka-web-corporation/avatars/${review.userId}.webp`}
+                                alt={review.userName}
+                                className="w-full h-full rounded-full object-cover border border-border bg-primary-light group-hover:border-primary transition-colors"
+                                onError={(e) => {
+                                  e.target.style.display = 'none';
+                                  e.target.nextSibling.style.display = 'flex';
+                                }}
+                              />
+                              <div className="w-full h-full rounded-full bg-primary-light text-primary hidden items-center justify-center border border-border absolute inset-0 group-hover:border-primary transition-colors">
+                                <User size={20} />
+                              </div>
+                            </div>
+
+                            <div>
+                              <strong className="block leading-tight text-text group-hover:text-primary transition-colors">
+                                {review.userName}
+                              </strong>
+                              <span className="text-[13px] text-text-muted block leading-tight mt-0.5">
+                                {formatDate(review.createdAt)}
+                              </span>
+                            </div>
+                          </Link>
                         </div>
-                        <div className="flex gap-1">
-                          {[1, 2, 3, 4, 5].map((star) => (
-                            <Star
-                              key={star}
-                              size={16}
-                              fill={star <= review.rating ? '#fbbf24' : 'none'}
-                              color={
-                                star <= review.rating ? '#fbbf24' : '#e5e5e0'
-                              }
-                            />
-                          ))}
+
+                        <div className="flex items-center gap-3">
+                          <div className="flex gap-1">
+                            {[1, 2, 3, 4, 5].map((star) => (
+                              <Star
+                                key={star}
+                                size={16}
+                                fill={
+                                  star <= review.rating ? '#fbbf24' : 'none'
+                                }
+                                color={
+                                  star <= review.rating ? '#fbbf24' : '#e5e5e0'
+                                }
+                              />
+                            ))}
+                          </div>
+
+                          {user?.uid === review.userId && (
+                            <button
+                              type="button"
+                              className="bg-transparent border-none cursor-pointer p-1 rounded-md text-text-muted transition-colors hover:text-[#c0392b] hover:bg-[#fdecea] disabled:opacity-50"
+                              onClick={() => handleDeleteReview(review.id)}
+                              disabled={deletingReviewId === review.id}
+                              aria-label="Удалить отзыв"
+                            >
+                              <Trash2
+                                size={16}
+                                className={
+                                  deletingReviewId === review.id
+                                    ? 'animate-pulse'
+                                    : ''
+                                }
+                              />
+                            </button>
+                          )}
                         </div>
                       </div>
+
                       <p className="text-[15px] leading-normal text-text">
                         {review.text}
                       </p>
@@ -445,7 +536,7 @@ function ProductPage() {
               onSubmit={handleSubmitReview}
             >
               <h3 className="text-xl font-semibold m-0 text-text">
-                Оставить отзыв
+                {hasReview ? 'Изменить отзыв' : 'Оставить отзыв'}
               </h3>
 
               {reviewError && <p className="error-text">{reviewError}</p>}
@@ -459,7 +550,7 @@ function ProductPage() {
                       key={star}
                       onClick={() => setRating(star)}
                       className="bg-transparent border-none cursor-pointer p-0 flex transition-transform hover:scale-110 focus:outline-none"
-                      aria-label={`Оценка ${star}`} // <-- ДОБАВЛЕНО
+                      aria-label={`Оценка ${star}`}
                     >
                       <Star
                         size={28}

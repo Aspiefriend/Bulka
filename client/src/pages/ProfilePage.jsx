@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -17,7 +17,8 @@ import {
   Clock,
   AlertCircle,
   Shield,
-  Mail,
+  Globe,
+  EyeOff,
 } from 'lucide-react';
 import CountdownTimer from '../components/CountdownTimer';
 import './ProfilePage.css';
@@ -32,9 +33,43 @@ import {
 } from 'firebase/auth';
 import { doc, updateDoc } from 'firebase/firestore';
 import { auth, db } from '../firebaseConfig';
+import { toJsDate } from '../utils/order';
+function formatDate(dateValue) {
+  if (!dateValue) return '';
+  let date =
+    typeof dateValue.toDate === 'function'
+      ? dateValue.toDate()
+      : new Date(dateValue);
 
+  const months = [
+    'января',
+    'февраля',
+    'марта',
+    'апреля',
+    'мая',
+    'июня',
+    'июля',
+    'августа',
+    'сентября',
+    'октября',
+    'ноября',
+    'декабря',
+  ];
+  const year = date.getFullYear();
+  const day = date.getDate();
+  const month = months[date.getMonth()];
+  const hours = String(date.getHours()).padStart(2, '0');
+  const minutes = String(date.getMinutes()).padStart(2, '0');
+  return `${day} ${month} ${year}, ${hours}:${minutes}`;
+}
 function ProfilePage() {
-  const { user, logout, loading: authLoading } = useAuth();
+  const {
+    user,
+    updateUserAvatar,
+    logout,
+    loading: authLoading,
+    updateIsPublic,
+  } = useAuth();
   const navigate = useNavigate();
 
   const [activeTab, setActiveTab] = useState('orders');
@@ -59,6 +94,140 @@ function ProfilePage() {
   const [emailMsg, setEmailMsg] = useState({ type: '', text: '' });
   const [passMsg, setPassMsg] = useState({ type: '', text: '' });
   const [googleMsg, setGoogleMsg] = useState({ type: '', text: '' });
+
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [avatarError, setAvatarError] = useState('');
+  const [isImageLoaded, setIsImageLoaded] = useState(false);
+
+  const [isPublic, setIsPublic] = useState(user?.isPublic || false);
+  const [visibilityLoading, setVisibilityLoading] = useState(false);
+  const [visibilityMsg, setVisibilityMsg] = useState({ type: '', text: '' });
+  const avatarUrl = user?.avatarUrl || null;
+  const imgRef = useRef(null);
+  const [now, setNow] = useState(() => new Date());
+  const STATUS_LABELS = {
+    new: 'Новый',
+    accepted: 'Принят',
+    cooking: 'Готовится',
+    delivering: 'Доставляется',
+    done: 'Выполнен',
+    cancelled: 'Отменён',
+  };
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  useEffect(() => {
+    setIsImageLoaded(false);
+
+    const img = imgRef.current;
+    if (img?.complete && img.naturalWidth > 0) {
+      setIsImageLoaded(true);
+    }
+  }, [avatarUrl]);
+
+  async function handleAvatarUpload(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    if (file.size > 5 * 1024 * 1024) {
+      return setAvatarError('Файл слишком большой (макс. 5 МБ)');
+    }
+
+    setUploadingAvatar(true);
+    setAvatarError('');
+
+    const formData = new FormData();
+    formData.append('avatar', file);
+
+    try {
+      const token = await auth.currentUser.getIdToken();
+      const res = await fetch('/api/users/avatar', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+        body: formData,
+      });
+
+      const json = await res.json();
+
+      if (!res.ok) {
+        throw new Error(json?.error?.message || 'Ошибка загрузки');
+      }
+
+      updateUserAvatar(json.data.avatarUrl, json.data.avatarUpdatedAt);
+    } catch (err) {
+      setAvatarError(err.message);
+    } finally {
+      setUploadingAvatar(false);
+    }
+  }
+
+  async function handleAvatarDelete() {
+    if (!window.confirm('Удалить аватарку?')) return;
+
+    setUploadingAvatar(true);
+    setAvatarError('');
+
+    try {
+      const token = await auth.currentUser.getIdToken();
+      const res = await fetch('/api/users/avatar', {
+        method: 'DELETE',
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      if (!res.ok) {
+        const json = await res.json();
+        throw new Error(json?.error?.message || 'Ошибка удаления');
+      }
+
+      updateUserAvatar(null, null);
+    } catch (err) {
+      setAvatarError(err.message);
+    } finally {
+      setUploadingAvatar(false);
+    }
+  }
+
+  async function handleToggleVisibility() {
+    const newState = !isPublic;
+    setVisibilityLoading(true);
+    setVisibilityMsg({ type: '', text: '' });
+
+    try {
+      const token = await auth.currentUser.getIdToken();
+      const res = await fetch('/api/users/public-profile/visibility', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ isAllowed: newState }),
+      });
+
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json?.error?.message || 'Ошибка обновления видимости');
+      }
+
+      setIsPublic(newState);
+      updateIsPublic(newState);
+
+      setVisibilityMsg({
+        type: 'success',
+        text: newState
+          ? 'Профиль теперь виден другим'
+          : 'Профиль скрыт от других',
+      });
+    } catch (err) {
+      setVisibilityMsg({ type: 'error', text: err.message });
+    } finally {
+      setVisibilityLoading(false);
+    }
+  }
 
   const hasPassword = user?.providerData?.some(
     (p) => p.providerId === 'password'
@@ -95,7 +264,14 @@ function ProfilePage() {
     const recentQuery = query(
       ordersRef,
       where('userId', '==', user.uid),
-      where('status', 'in', ['new', 'accepted', 'cooking', 'delivering']),
+      where('status', 'in', [
+        'new',
+        'accepted',
+        'cooking',
+        'delivering',
+        'done',
+        'cancelled',
+      ]),
       where('paymentStatus', '!=', 'pending'),
       orderBy('createdAt', 'desc'),
       limit(3)
@@ -117,6 +293,7 @@ function ProfilePage() {
       unsubRecent();
     };
   }, [user]);
+
   async function handleChangeEmail(e) {
     e.preventDefault();
     setEmailMsg({ type: '', text: '' });
@@ -276,6 +453,10 @@ function ProfilePage() {
       setIsLoggingOut(false);
     }
   }
+  const visiblePending = activeWithDeadline.filter((order) => {
+    const deadline = toJsDate(order.paymentDeadline);
+    return order.status === 'new' && deadline && deadline > new Date();
+  });
 
   if (authLoading)
     return <div className="text-center py-20 text-text-muted">Загрузка...</div>;
@@ -315,8 +496,68 @@ function ProfilePage() {
         <div className="profile-layout">
           <div className="profile-sidebar flex flex-col gap-6">
             <div className="bg-surface border border-border rounded-3xl p-8 flex flex-col items-center text-center shadow-sm">
-              <div className="w-24 h-24 rounded-full bg-primary-light flex items-center justify-center text-primary mb-4 border border-primary/20">
-                <User size={40} />
+              <div className="relative w-40 h-40 mb-4">
+                {avatarUrl ? (
+                  <img
+                    src={`${avatarUrl}?v=${user?.avatarUpdatedAt}`}
+                    alt="Аватар"
+                    className="w-full h-full rounded-full object-cover transition-opacity duration-300"
+                    style={{
+                      opacity: isImageLoaded ? 1 : 0,
+                      transition: 'opacity 300ms',
+                    }}
+                    ref={imgRef}
+                    onLoad={() => setIsImageLoaded(true)}
+                  />
+                ) : (
+                  <div className="w-full h-full rounded-full bg-primary-light flex items-center justify-center text-primary border border-primary/20">
+                    <User size={40} />
+                  </div>
+                )}
+
+                {uploadingAvatar && (
+                  <div className="absolute inset-0 bg-black/50 rounded-full flex items-center justify-center text-white text-xs">
+                    Загрузка...
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-col items-center gap-2 w-full mb-4">
+                {avatarUrl ? (
+                  <>
+                    <label className="text-xs text-primary font-medium hover:underline cursor-pointer">
+                      Изменить аватарку
+                      <input
+                        type="file"
+                        className="hidden"
+                        accept="image/jpeg,image/png,image/webp"
+                        onChange={handleAvatarUpload}
+                        disabled={uploadingAvatar}
+                      />
+                    </label>
+                    <button
+                      onClick={handleAvatarDelete}
+                      disabled={uploadingAvatar}
+                      className="text-xs text-[#c0392b] font-medium hover:underline disabled:opacity-50"
+                    >
+                      Удалить
+                    </button>
+                  </>
+                ) : (
+                  <label className="text-xs text-primary font-medium hover:underline cursor-pointer">
+                    Загрузить аватарку
+                    <input
+                      type="file"
+                      className="hidden"
+                      accept="image/jpeg,image/png,image/webp"
+                      onChange={handleAvatarUpload}
+                      disabled={uploadingAvatar}
+                    />
+                  </label>
+                )}
+                {avatarError && (
+                  <p className="text-xs text-[#c0392b]">{avatarError}</p>
+                )}
               </div>
 
               <h2 className="text-xl font-semibold text-text">{user.name}</h2>
@@ -356,7 +597,7 @@ function ProfilePage() {
                     <AlertCircle size={20} /> {unpaidError}
                   </div>
                 ) : (
-                  activeWithDeadline.length > 0 && (
+                  visiblePending.length > 0 && (
                     <div className="bg-[#fdf2f2] border border-[#c0392b]/20 rounded-3xl p-6 shadow-sm w-full">
                       <div className="flex items-center gap-2 mb-4 text-[#c0392b]">
                         <Clock size={20} />
@@ -365,35 +606,42 @@ function ProfilePage() {
                         </h3>
                       </div>
                       <ul className="flex flex-col gap-3 w-full">
-                        {activeWithDeadline.map((order) => (
-                          <li
-                            key={order.id_order}
-                            className="bg-surface border border-[#c0392b]/20 rounded-xl p-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 w-full"
-                          >
-                            <div>
-                              <span className="font-semibold block text-text">
-                                Заказ №{order.id_order}
-                              </span>
-                              <div className="flex items-center gap-2 mt-1">
-                                <span className="text-sm font-bold text-primary">
-                                  {order.total} ₽
-                                </span>
-                                <span className="text-xs text-text-muted">
-                                  •
-                                </span>
-                                <CountdownTimer
-                                  deadline={order.payment_deadline}
-                                />
-                              </div>
-                            </div>
-                            <Link
-                              to={`/orders/${order.id_order}`}
-                              className="btn btn-sm btn-primary w-full sm:w-auto"
+                        {visiblePending.map((order) => {
+                          const deadline = toJsDate(order.paymentDeadline);
+                          if (!deadline || deadline <= new Date()) return null;
+                          return (
+                            <li
+                              key={order.id}
+                              className="bg-surface border border-[#c0392b]/20 rounded-xl p-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 w-full"
                             >
-                              Оплатить
-                            </Link>
-                          </li>
-                        ))}
+                              <div>
+                                <span className="font-semibold block text-text">
+                                  Заказ №{order.id.slice(-6).toUpperCase()}
+                                </span>
+                                <div className="flex items-center gap-2 mt-1">
+                                  <span className="text-sm font-bold text-primary">
+                                    {order.total} ₽
+                                  </span>
+                                  <span className="text-xs text-text-muted">
+                                    •
+                                  </span>
+                                  {deadline && (
+                                    <CountdownTimer
+                                      deadline={deadline}
+                                      now={now}
+                                    />
+                                  )}
+                                </div>
+                              </div>
+                              <Link
+                                to={`/orders/${order.id}`}
+                                className="btn btn-sm btn-primary w-full sm:w-auto"
+                              >
+                                Оплатить
+                              </Link>
+                            </li>
+                          );
+                        })}
                       </ul>
                     </div>
                   )
@@ -430,20 +678,17 @@ function ProfilePage() {
                   ) : (
                     <ul className="flex flex-col gap-3 w-full">
                       {recentActive.map((order) => (
-                        <li key={order.id_order} className="w-full">
+                        <li key={order.id} className="w-full">
                           <Link
-                            to={`/orders/${order.id_order}`}
+                            to={`/orders/${order.id}`}
                             className="flex justify-between items-center p-4 border border-border rounded-xl hover:bg-bg hover:border-primary/30 transition-all group w-full"
                           >
                             <div>
                               <span className="font-semibold block text-text group-hover:text-primary transition-colors">
-                                Заказ №{order.id_order}
+                                Заказ №{order.id}
                               </span>
                               <span className="text-xs text-text-muted">
-                                {new Date(order.created_at).toLocaleDateString(
-                                  'ru-RU'
-                                )}{' '}
-                                • {order.items_count} тов.
+                                {formatDate(order.createdAt)}
                               </span>
                             </div>
                             <div className="text-right">
@@ -451,7 +696,7 @@ function ProfilePage() {
                                 {order.total} ₽
                               </span>
                               <span className="text-xs text-text-muted uppercase tracking-wider font-medium">
-                                {order.status}
+                                {STATUS_LABELS[order.status]}
                               </span>
                             </div>
                           </Link>
@@ -491,6 +736,55 @@ function ProfilePage() {
                       />
                     </label>
                   </div>
+                </div>
+
+                <div className="border-t border-border pt-8">
+                  <h3 className="text-xl font-semibold text-text mb-4">
+                    Публичный профиль
+                  </h3>
+                  <div className="bg-bg rounded-xl p-5 border border-border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                    <div className="flex gap-3">
+                      <div
+                        className={`p-2 rounded-lg h-fit ${isPublic ? 'bg-primary-light text-primary' : 'bg-gray-200 text-gray-500'}`}
+                      >
+                        {isPublic ? <Globe size={24} /> : <EyeOff size={24} />}
+                      </div>
+                      <div>
+                        <h4 className="font-medium text-text">
+                          Видимость профиля
+                        </h4>
+                        <p className="text-sm text-text-muted mt-1 max-w-md">
+                          {isPublic
+                            ? 'Ваш профиль виден другим пользователям. Они увидят вашу аватарку и любимые товары.'
+                            : 'Ваш профиль скрыт. Другие пользователи видят только стандартную заглушку.'}
+                        </p>
+                        {!avatarUrl && isPublic && (
+                          <p className="text-xs text-amber-600 mt-2 bg-amber-50 p-2 rounded">
+                            Совет: загрузите аватарку, чтобы ваш профиль
+                            выглядел красиво.
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    <label className="relative inline-flex items-center cursor-pointer shrink-0 mt-2 sm:mt-0">
+                      <input
+                        type="checkbox"
+                        className="sr-only peer"
+                        checked={isPublic}
+                        onChange={handleToggleVisibility}
+                        disabled={visibilityLoading}
+                      />
+                      <div className="w-11 h-6 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary peer-disabled:opacity-50"></div>
+                    </label>
+                  </div>
+                  {visibilityMsg.text && (
+                    <p
+                      className={`mt-2 text-sm ${visibilityMsg.type === 'error' ? 'text-[#c0392b]' : 'text-[#2e7d32]'}`}
+                    >
+                      {visibilityMsg.text}
+                    </p>
+                  )}
                 </div>
 
                 <div className="border-t border-border pt-8 flex flex-col gap-8">

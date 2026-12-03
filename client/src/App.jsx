@@ -12,6 +12,7 @@ import OrderDetailPage from './pages/OrderDetailPage';
 import OrdersPage from './pages/OrdersPage';
 import CheckoutPage from './pages/CheckoutPage';
 import ProfilePage from './pages/ProfilePage';
+import PublicProfilePage from './pages/PublicProfilePage';
 const LoginPage = lazy(() => import('./pages/LoginPage'));
 const RegisterPage = lazy(() => import('./pages/RegisterPage'));
 const FavoritesPage = lazy(() => import('./pages/FavoritesPage'));
@@ -46,6 +47,7 @@ function App() {
                   element={<ForgotPasswordPage />}
                 />
                 <Route path="/action" element={<ActivatePage />} />
+                <Route path="/user/:id" element={<PublicProfilePage />} />
               </Routes>
             </Suspense>
           </div>

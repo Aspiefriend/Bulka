@@ -18,6 +18,7 @@ import {
 import { auth, db } from '../firebaseConfig';
 
 const AuthContext = createContext(null);
+const APP_URL = import.meta.env.VITE_APP_URL || 'http://project-test.ru:5173';
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
@@ -114,6 +115,7 @@ export function AuthProvider({ children }) {
           is_active: true,
           is_blocked: false,
           created_at: serverTimestamp(),
+          avatarlUrl: null,
         });
       }
 
@@ -157,11 +159,12 @@ export function AuthProvider({ children }) {
         is_active: true,
         is_blocked: false,
         created_at: serverTimestamp(),
+        avatarlUrl: null,
       });
 
       try {
         await sendEmailVerification(firebaseUser, {
-          url: 'http://project-test.ru:5173/action',
+          url: `${APP_URL}/action`,
           handleCodeInApp: true,
         });
       } catch (mailErr) {
@@ -220,8 +223,28 @@ export function AuthProvider({ children }) {
     await signOut(auth);
     setUser(null);
   }
+  const updateUserAvatar = (url, time) =>
+    setUser((prev) => ({
+      ...prev,
+      avatarUrl: url,
+      avatarUpdatedAt: time,
+    }));
+  const updateIsPublic = (isPublic) =>
+    setUser((prev) => ({
+      ...prev,
+      isPublic: isPublic,
+    }));
 
-  const value = { user, loading, login, loginWithGoogle, register, logout };
+  const value = {
+    user,
+    loading,
+    login,
+    loginWithGoogle,
+    register,
+    logout,
+    updateUserAvatar,
+    updateIsPublic,
+  };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

@@ -1,11 +1,10 @@
 import { useState } from 'react';
 import { sendEmailVerification, sendPasswordResetEmail } from 'firebase/auth';
 import { auth } from '../firebaseConfig';
-
+const APP_URL = import.meta.env.APP_URL || 'http://project-test.ru:5173';
 function ResendEmail({ email, mode = 'verification', contextText }) {
   const [status, setStatus] = useState('idle');
   const [error, setError] = useState('');
-
   async function handleResend() {
     setStatus('loading');
     setError('');
@@ -13,7 +12,7 @@ function ResendEmail({ email, mode = 'verification', contextText }) {
     try {
       if (mode === 'reset') {
         await sendPasswordResetEmail(auth, email, {
-          url: 'http://project-test.ru:5173/action',
+          url: `${APP_URL}/action`,
           handleCodeInApp: true,
         });
       } else {
@@ -24,7 +23,7 @@ function ResendEmail({ email, mode = 'verification', contextText }) {
           return;
         }
         await sendEmailVerification(user, {
-          url: 'http://project-test.ru:5173/action',
+          url: `${APP_URL}/action`,
           handleCodeInApp: true,
         });
       }

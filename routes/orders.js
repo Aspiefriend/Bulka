@@ -3,10 +3,7 @@ const router = express.Router();
 const crypto = require("crypto");
 const { db, FieldValue } = require("../db/firestore");
 const authMiddleware = require("../middleware/auth");
-const shopId = process.env.YOOKASSA_SHOP_ID;
-const secretKey = process.env.YOOKASSA_SECRET_KEY;
-const authHeader =
-  "Basic " + Buffer.from(`${shopId}:${secretKey}`).toString("base64");
+const { requestRefund } = require("../services/yookassa");
 const { Timestamp } = require("firebase-admin/firestore");
 
 router.use(authMiddleware);
@@ -64,6 +61,24 @@ router.post("/", async (req, res) => {
       if (cartSnapshot.empty) {
         throw new Error("CART_EMPTY");
       }
+      if (paymentMethod === "online") {
+        const now = Timestamp.now();
+
+        const pendingQuery = db
+          .collection("orders")
+          .where("userId", "==", uid)
+          .where("paymentMethod", "==", "online")
+          .where("paymentStatus", "==", "pending")
+          .where("paymentDeadline", ">", now)
+          .orderBy("paymentDeadline", "asc")
+          .limit(3);
+
+        const pendingSnap = await transaction.get(pendingQuery);
+
+        if (pendingSnap.size >= 3) {
+          throw new Error("TOO_MANY_PENDING");
+        }
+      }
 
       let total = 0;
       const items = [];
@@ -96,7 +111,7 @@ router.post("/", async (req, res) => {
       const idempotencyKey = crypto.randomUUID();
       const paymentDeadline =
         paymentMethod === "online"
-          ? Timestamp.fromDate(new Date(Date.now() + 15 * 60 * 1000))
+          ? Timestamp.fromDate(new Date(Date.now() + 2 * 60 * 1000))
           : null;
 
       const newOrder = {
@@ -112,6 +127,7 @@ router.post("/", async (req, res) => {
         idempotencyKey,
         comment: comment ? comment.trim() : null,
         createdAt: FieldValue.serverTimestamp(),
+        statsProcessed: false,
         items,
       };
       transaction.set(orderRef, newOrder);
@@ -142,83 +158,90 @@ router.post("/", async (req, res) => {
       });
     }
 
+    if (err.message === "TOO_MANY_PENDING") {
+      return res.status(429).json({
+        error: {
+          message:
+            "У вас уже 3 заказа в ожидании оплаты. Завершите или отмените один из них",
+          code: "TOO_MANY_PENDING",
+        },
+      });
+    }
+
     res.status(500).json({
       error: { message: "Не удалось создать заказ", code: "INTERNAL" },
     });
   }
 });
 
-router.patch("/:id/cancel", async (req, res) => {
+router.patch("/:id/cancel", authMiddleware, async (req, res) => {
   try {
     const { id } = req.params;
     const uid = req.user.uid;
-
     const orderRef = db.collection("orders").doc(id);
-    const orderDoc = await orderRef.get();
 
-    if (!orderDoc.exists) {
-      return res
-        .status(404)
-        .json({ error: { message: "Заказ не найден", code: "NOT_FOUND" } });
-    }
-
-    const order = orderDoc.data();
-
-    if (order.userId !== uid) {
-      return res
-        .status(403)
-        .json({ error: { message: "Доступ запрещен", code: "FORBIDDEN" } });
-    }
-
-    if (!["new", "accepted"].includes(order.status)) {
-      return res.status(400).json({
-        error: {
-          message: "Невозможно отменить этот заказ",
-          code: "INVALID_STATUS",
-        },
-      });
-    }
-
-    if (order.paymentStatus === "succeeded" && order.paymentId) {
-      const refundIdempotenceKey = crypto.randomUUID();
-
-      const refundResponse = await fetch("http://localhost:3102/v3/refunds", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Idempotence-Key": refundIdempotenceKey,
-          Authorization: authHeader,
-        },
-        body: JSON.stringify({
-          payment_id: order.paymentId,
-          amount: { value: order.total.toFixed(2), currency: "RUB" },
-        }),
-      });
-
-      const refundData = await refundResponse.json();
-
-      if (!refundResponse.ok) {
-        console.error("[orders] Ошибка возврата:", refundData);
-        return res.status(502).json({
-          error: { message: "Ошибка возврата средств", code: "REFUND_ERROR" },
-        });
+    let refundPaymentId = null;
+    let refundTotal = null;
+    let result = null;
+    await db.runTransaction(async (tx) => {
+      const doc = await tx.get(orderRef);
+      if (!doc.exists) {
+        result = { code: 404, error: "NOT_FOUND" };
+        return;
       }
 
-      await orderRef.update({
+      const order = doc.data();
+      if (order.userId !== uid) {
+        result = { code: 403, error: "FORBIDDEN" };
+        return;
+      }
+      if (!["new", "accepted"].includes(order.status)) {
+        result = { code: 400, error: "INVALID_STATUS" };
+        return;
+      }
+
+      if (order.paymentStatus === "succeeded" && order.paymentId) {
+        tx.update(orderRef, {
+          status: "cancelled",
+          paymentStatus: "refund_pending",
+          refundKey: `refund-${id}`,
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+        refundPaymentId = order.paymentId;
+        refundTotal = order.total;
+        return;
+      }
+
+      tx.update(orderRef, {
         status: "cancelled",
-        paymentStatus: "refunded",
         updatedAt: FieldValue.serverTimestamp(),
       });
-
-      return res.json({
-        data: { message: "Заказ отменен, средства возвращены", id },
-      });
-    }
-
-    await orderRef.update({
-      status: "cancelled",
-      updatedAt: FieldValue.serverTimestamp(),
     });
+
+    if (refundPaymentId) {
+      try {
+        const refund = await requestRefund(id, refundPaymentId, refundTotal);
+        if (refund.status === "succeeded") {
+          await orderRef.update({
+            paymentStatus: "refunded",
+            updatedAt: FieldValue.serverTimestamp(),
+          });
+          console.log(`[orders/:id/cancel] ✅ Возврат заказа ${id} выполнен`);
+        } else {
+          console.log(
+            `[orders/:id/cancel] Возврат заказа создан, статус: ${refund.status}`,
+          );
+        }
+        return res.json({
+          data: { message: "Заказ отменен, средства возвращены", id },
+        });
+      } catch (err) {
+        console.error("[orders] Возврат не прошел, оставляю на крон:", err);
+        return res.json({
+          data: { message: "Заказ отменен, возврат обрабатывается", id },
+        });
+      }
+    }
 
     res.json({ data: { message: "Заказ отменен", id } });
   } catch (err) {

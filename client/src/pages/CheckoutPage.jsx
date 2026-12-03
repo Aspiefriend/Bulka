@@ -91,11 +91,9 @@ function CheckoutPage() {
 
       const res = await api.post('/orders', payload);
       const orderId = res.data.orderId;
-
       clearCart();
-
       if (paymentMethod === 'online') {
-        const payRes = await api.post('/payments', { orderId: orderId });
+        const payRes = await api.post('/payments/create', { orderId: orderId });
         window.location.href = payRes.data.confirmation_url;
         return;
       }

@@ -1,4 +1,18 @@
 @reference "../index.css";
+.btn-search {
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.address-input {
+  height: 44px;
+}
+
+.btn-search svg {
+  flex-shrink: 0;
+}
 /* .map-modal__overlay {
   position: fixed;
   inset: 0;

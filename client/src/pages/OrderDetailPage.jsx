@@ -4,26 +4,16 @@ import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebaseConfig';
+import { getOrderView, toJsDate } from '../utils/order';
+import { useOrderPolling } from '../hooks/useOrderPolling';
 import './OrderDetailPage.css';
 import ConfirmDialog from '../components/ConfirmDialog.jsx';
 import CountdownTimer from '../components/CountdownTimer';
 import OrderSkeleton from '../components/OrderSkeleton.jsx';
 
-const STATUS_LABELS = {
-  new: 'Новый',
-  accepted: 'Принят',
-  cooking: 'Готовится',
-  delivering: 'Доставляется',
-  done: 'Выполнен',
-  cancelled: 'Отменён',
-};
-
 function formatDate(dateValue) {
   if (!dateValue) return '';
-  let date =
-    typeof dateValue.toDate === 'function'
-      ? dateValue.toDate()
-      : new Date(dateValue);
+  const date = toJsDate(dateValue) || new Date();
 
   const months = [
     'января',
@@ -56,10 +46,15 @@ function OrderDetailPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
-
   const [cancelling, setCancelling] = useState(false);
   const [actionError, setActionError] = useState(null);
   const [paying, setPaying] = useState(false);
+  const [now, setNow] = useState(() => new Date());
+
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(t);
+  }, []);
 
   useEffect(() => {
     if (!user) return;
@@ -92,24 +87,7 @@ function OrderDetailPage() {
     fetchOrder();
   }, [id, user]);
 
-  useEffect(() => {
-    if (order && order.paymentStatus === 'pending') {
-      const timer = setTimeout(async () => {
-        try {
-          await api.post(`/payments/sync/${order.id}`);
-
-          const docSnap = await getDoc(doc(db, 'orders', id));
-          if (docSnap.exists()) {
-            setOrder({ id: docSnap.id, ...docSnap.data() });
-          }
-        } catch (err) {
-          console.log('Синхронизация не удалась:', err.message);
-        }
-      }, 5000);
-
-      return () => clearTimeout(timer);
-    }
-  }, [id, order?.paymentStatus]);
+  useOrderPolling(order, setOrder);
 
   useEffect(() => {
     const handlePageShow = (event) => {
@@ -196,11 +174,13 @@ function OrderDetailPage() {
     );
   }
 
-  const canCancel = ['new', 'accepted'].includes(order.status);
+  const view = getOrderView(order);
+  const deadline = toJsDate(order.paymentDeadline);
+  const expired =
+    order.paymentStatus === 'pending' && deadline && deadline <= new Date();
+  const canCancel = ['new', 'accepted'].includes(order.status) && !expired;
   const canPay =
-    order.paymentStatus === 'pending' &&
-    order.paymentDeadline &&
-    new Date(order.paymentDeadline.toDate()) > new Date();
+    order.paymentStatus === 'pending' && deadline && deadline > new Date();
 
   return (
     <>
@@ -222,10 +202,23 @@ function OrderDetailPage() {
             {formatDate(order.createdAt)}
           </span>
           <span className={`status-badge status-badge--${order.status}`}>
-            {STATUS_LABELS[order.status]}
+            {view.badge}
           </span>
-          {order.paymentStatus === 'pending' && order.paymentDeadline && (
-            <CountdownTimer deadline={order.paymentDeadline.toDate()} />
+          {canPay && deadline && (
+            <CountdownTimer deadline={deadline} now={now} />
+          )}
+          {view.note && (
+            <span
+              className={
+                view.tone === 'error'
+                  ? 'text-[#c0392b] text-sm'
+                  : view.tone === 'success'
+                    ? 'text-primary text-sm'
+                    : 'text-text-muted text-sm'
+              }
+            >
+              {view.note}
+            </span>
           )}
         </div>
 
@@ -257,7 +250,7 @@ function OrderDetailPage() {
         <section className="card flex flex-col gap-2">
           <h2 className="text-base font-semibold m-0 mb-1">Состав заказа</h2>
           <ul className="flex flex-col gap-1 m-0 p-0 list-none mt-2">
-            {order.items.map((item, index) => (
+            {(order.items || []).map((item, index) => (
               <li
                 key={index}
                 className="grid grid-cols-[1fr_auto_auto] gap-4 items-center py-2 text-sm border-b border-border last:border-none"

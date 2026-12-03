@@ -11,49 +11,12 @@ import {
   where,
 } from 'firebase/firestore';
 import { db } from '../firebaseConfig';
-import './OrdersPage.css';
+import { getOrderView, toJsDate, formatDate } from '../utils/order';
 import CountdownTimer from '../components/CountdownTimer';
+import './OrdersPage.css';
 
 const ACTIVE_STATUSES = ['new', 'accepted', 'cooking', 'delivering'];
 const HISTORY_STATUSES = ['done', 'cancelled'];
-
-const STATUS_LABELS = {
-  new: 'Новый',
-  accepted: 'Принят',
-  cooking: 'Готовится',
-  delivering: 'Доставляется',
-  done: 'Выполнен',
-  cancelled: 'Отменён',
-};
-
-function formatDate(dateValue) {
-  if (!dateValue) return '';
-  let date =
-    typeof dateValue.toDate === 'function'
-      ? dateValue.toDate()
-      : new Date(dateValue);
-
-  const months = [
-    'января',
-    'февраля',
-    'марта',
-    'апреля',
-    'мая',
-    'июня',
-    'июля',
-    'августа',
-    'сентября',
-    'октября',
-    'ноября',
-    'декабря',
-  ];
-  const year = date.getFullYear();
-  const day = date.getDate();
-  const month = months[date.getMonth()];
-  const hours = String(date.getHours()).padStart(2, '0');
-  const minutes = String(date.getMinutes()).padStart(2, '0');
-  return `${day} ${month} ${year}, ${hours}:${minutes}`;
-}
 
 function OrdersPage() {
   const navigate = useNavigate();
@@ -67,6 +30,13 @@ function OrdersPage() {
   const [lastVisible, setLastVisible] = useState(null);
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [now, setNow] = useState(() => new Date());
+
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 1000);
+
+    return () => clearInterval(t);
+  }, []);
 
   const fetchOrders = async (isFirstLoad = false) => {
     if (!user) return;
@@ -157,14 +127,22 @@ function OrdersPage() {
         <div className="flex gap-2 border-b border-border mb-6">
           <button
             type="button"
-            className={`px-4 py-3 text-[15px] font-medium border-b-2 -mb-px transition-colors ${tab === 'active' ? 'text-primary border-primary' : 'text-text-muted border-transparent hover:text-text'}`}
+            className={`px-4 py-3 text-[15px] font-medium border-b-2 -mb-px transition-colors ${
+              tab === 'active'
+                ? 'text-primary border-primary'
+                : 'text-text-muted border-transparent hover:text-text'
+            }`}
             onClick={() => setTab('active')}
           >
             Активные
           </button>
           <button
             type="button"
-            className={`px-4 py-3 text-[15px] font-medium border-b-2 -mb-px transition-colors ${tab === 'history' ? 'text-primary border-primary' : 'text-text-muted border-transparent hover:text-text'}`}
+            className={`px-4 py-3 text-[15px] font-medium border-b-2 -mb-px transition-colors ${
+              tab === 'history'
+                ? 'text-primary border-primary'
+                : 'text-text-muted border-transparent hover:text-text'
+            }`}
             onClick={() => setTab('history')}
           >
             История
@@ -185,40 +163,72 @@ function OrdersPage() {
           </p>
         ) : (
           <ul className="flex flex-col gap-3">
-            {orders.map((order) => (
-              <li
-                key={order.id}
-                className="card card-hover cursor-pointer"
-                onClick={() => navigate(`/orders/${order.id}`)}
-              >
-                <div className="flex justify-between items-center mb-2">
-                  <span className="text-base font-semibold text-text">
-                    Заказ №{order.id.slice(-6).toUpperCase()}
-                  </span>
-                  <div className="flex items-center gap-3">
-                    <span
-                      className={`status-badge status-badge--${order.status}`}
-                    >
-                      {STATUS_LABELS[order.status]}
+            {orders.map((order) => {
+              const view = getOrderView(order);
+              const deadline = toJsDate(order.paymentDeadline);
+
+              const expired =
+                order.status === 'new' &&
+                order.paymentStatus === 'pending' &&
+                deadline &&
+                deadline <= new Date();
+
+              const showTimer =
+                order.status === 'new' &&
+                order.paymentStatus === 'pending' &&
+                deadline &&
+                deadline > new Date();
+
+              return (
+                <li
+                  key={order.id}
+                  className="card card-hover cursor-pointer"
+                  onClick={() => navigate(`/orders/${order.id}`)}
+                >
+                  <div className="flex justify-between items-center mb-2">
+                    <span className="text-base font-semibold text-text">
+                      Заказ №{order.id.slice(-6).toUpperCase()}
                     </span>
-
-                    {order.paymentStatus === 'pending' &&
-                      order.paymentDeadline && (
-                        <CountdownTimer deadline={order.paymentDeadline} />
+                    <div className="flex items-center gap-3">
+                      {showTimer && (
+                        <CountdownTimer deadline={deadline} now={now} />
                       )}
+                      <span
+                        className={`status-badge status-badge--${order.status}`}
+                      >
+                        {view.badge}
+                      </span>
+                    </div>
                   </div>
-                </div>
-                <div className="flex justify-between items-baseline text-sm text-text-muted">
-                  <span>{formatDate(order.createdAt)}</span>
 
-                  <span>{order.items?.length || 0} тов.</span>
+                  <div className="flex justify-between items-baseline text-sm text-text-muted">
+                    <span>{formatDate(order.createdAt)}</span>
+                    <span>{order.items?.length || 0} тов.</span>
+                    <span className="text-base font-bold text-primary">
+                      {order.total} ₽
+                    </span>
+                  </div>
 
-                  <span className="text-base font-bold text-primary">
-                    {order.total} ₽
-                  </span>
-                </div>
-              </li>
-            ))}
+                  {view.note && (
+                    <p
+                      className={`mt-2 mb-0 text-sm ${
+                        expired
+                          ? 'text-[#c0392b]'
+                          : view.tone === 'error'
+                            ? 'text-[#c0392b]'
+                            : view.tone === 'success'
+                              ? 'text-primary'
+                              : 'text-text-muted'
+                      }`}
+                    >
+                      {expired
+                        ? 'Время оплаты истекло — заказ скоро будет отменён'
+                        : view.note}
+                    </p>
+                  )}
+                </li>
+              );
+            })}
 
             {hasMore && (
               <button
