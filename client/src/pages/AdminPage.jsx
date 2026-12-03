@@ -383,7 +383,7 @@ const UserList = () => (
 const AvatarField = ({ record }) =>
   record?.avatarUrl ? (
     <img
-      src={`${record.avatarUrl}?v=${record.avatarUpdatedAt || Date.now()}`}
+      src={`${record.avatarUrl}?v=${record.avatarUpdatedAt}`}
       alt=""
       style={{ width: 64, height: 64, borderRadius: '50%', objectFit: 'cover' }}
     />
