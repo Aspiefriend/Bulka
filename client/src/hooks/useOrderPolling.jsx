@@ -17,12 +17,13 @@ export function useOrderPolling(order, onUpdate) {
       try {
         const res = await api.post(`/payments/sync/${id}`);
         if (!stopped && res?.data) {
-          // Проверяем, изменился ли статус, чтобы не вызывать onUpdate зря
           if (res.data.paymentStatus !== paymentStatus) {
             onUpdate(res.data);
           }
         }
-      } catch {}
+      } catch (err) {
+        console.error(err);
+      }
     };
 
     const interval = setInterval(tick, 5000);
