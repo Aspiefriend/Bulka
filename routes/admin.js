@@ -29,7 +29,9 @@ async function getInfiniteList(
   if (req.query.cursor) {
     try {
       cursor = JSON.parse(req.query.cursor);
-    } catch (e) {}
+    } catch (e) {
+      console.error(e);
+    }
   }
 
   let q = db
